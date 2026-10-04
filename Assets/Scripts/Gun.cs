@@ -1,66 +1,114 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
 
 public class Gun : MonoBehaviour
 {
-    // Feature: Weapon firing parameters
     [Header("Firing Settings")]
     public float bulletSpeed = 70f;
     public float fireRate = 0.15f;
     public float maxRange = 500f;
 
-    // Feature: Object and spawn references
+    // Feature: Ammo and reloading parameters
+    [Header("Ammo System")]
+    public int maxAmmo = 30;
+    private int currentAmmo;
+    public float reloadTime = 1.5f;
+    private bool isReloading = false;
+    private float reloadTimer = 0f;
+
     [Header("References")]
     public GameObject bulletPrefab;
     public Transform firePoint;
     public Camera fpsCamera;
+    public TextMeshProUGUI ammoText;
 
     private float nextTimeToFire = 0f;
 
+    void Start()
+    {
+        currentAmmo = maxAmmo;
+        UpdateAmmoUI();
+    }
+
     void Update()
     {
-        if (Mouse.current == null) return;
+        // Handle ongoing reload timer
+        if (isReloading)
+        {
+            reloadTimer -= Time.deltaTime;
+            if (reloadTimer <= 0f)
+            {
+                currentAmmo = maxAmmo;
+                isReloading = false;
+                UpdateAmmoUI();
+            }
+            return;
+        }
 
-        // Left-click detection
+        if (Keyboard.current == null || Mouse.current == null) return;
+
+        // Manual reload trigger via 'R' key
+        if (Keyboard.current.rKey.wasPressedThisFrame && currentAmmo < maxAmmo)
+        {
+            StartReload();
+            return;
+        }
+
+        // Fire detection
         if (Mouse.current.leftButton.isPressed && Time.time >= nextTimeToFire)
         {
-            nextTimeToFire = Time.time + fireRate;
-            ShootBullet();
+            if (currentAmmo > 0)
+            {
+                nextTimeToFire = Time.time + fireRate;
+                ShootBullet();
+            }
+            else
+            {
+                // Auto-trigger reload if player clicks with empty clip
+                StartReload();
+            }
         }
     }
 
-    // Functionality: Projects a ray from the camera center to find the exact target point, then propels the bullet toward it
+    // Functionality: Initiates non-animated reload cooldown
+    void StartReload()
+    {
+        if (isReloading || currentAmmo == maxAmmo) return;
+
+        isReloading = true;
+        reloadTimer = reloadTime;
+
+        if (ammoText != null)
+            ammoText.text = "Reloading...";
+    }
+
+    // Functionality: Spawns bullet and expends ammo
     void ShootBullet()
     {
         if (bulletPrefab == null || firePoint == null || fpsCamera == null) return;
 
-        // 1. Raycast from the center of the screen (crosshair)
+        currentAmmo--;
+        UpdateAmmoUI();
+
         Ray ray = fpsCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
         RaycastHit hit;
-        Vector3 targetPoint;
+        Vector3 targetPoint = Physics.Raycast(ray, out hit, maxRange) ? hit.point : ray.GetPoint(maxRange);
 
-        if (Physics.Raycast(ray, out hit, maxRange))
-        {
-            // Point on the surface hit by crosshair
-            targetPoint = hit.point;
-        }
-        else
-        {
-            // Point in mid-air at maximum range if nothing was hit
-            targetPoint = ray.GetPoint(maxRange);
-        }
-
-        // 2. Calculate the normalized launch vector from barrel to target point
         Vector3 shootDirection = (targetPoint - firePoint.position).normalized;
-
-        // 3. Spawn bullet aligned with launch direction
         GameObject bullet = Instantiate(bulletPrefab, firePoint.position, Quaternion.LookRotation(shootDirection));
 
         Rigidbody rb = bullet.GetComponent<Rigidbody>();
         if (rb != null)
         {
-            // Reset lingering velocities and propel toward target point
             rb.linearVelocity = shootDirection * bulletSpeed;
         }
+    }
+
+    // Functionality: Updates on-screen bullet counter
+    void UpdateAmmoUI()
+    {
+        if (ammoText != null)
+            ammoText.text = $"{currentAmmo} / {maxAmmo}";
     }
 }

@@ -7,75 +7,59 @@ public class DestructibleTarget : MonoBehaviour
     public float maxHealth = 30f;
     private float currentHealth;
 
-    // Feature: Front-only spawn boundary controls
-    [Header("Forward Spawn Range")]
-    public float minForwardDistance = 6f;   // How close in front the target can appear
-    public float maxForwardDistance = 18f;  // How far down the range it can appear
-    public float horizontalSpread = 6f;     // Left/Right spread along the shooting corridor
-    public float minHeight = 1f;            // Lowest spawn height
-    public float maxHeight = 3f;            // Highest spawn height
+    // Feature: Battlefield spawn boundary controls
+    [Header("Arena Spawn Area")]
+    public float minX = -10f;
+    public float maxX = 10f;
+    public float minZ = -18f;
+    public float maxZ = 18f;
 
-    [Header("References")]
-    public Transform playerTransform;
+    // Feature: Ground alignment and height elevation parameters
+    [Header("Ground Detection")]
+    public LayerMask groundLayer;
+    public float raycastStartHeight = 20f;
+    public float heightOffset = 1.0f; // Functionality: Lifts the model upward from floor impact point
 
     void Start()
     {
         currentHealth = maxHealth;
-
-        // Auto-find player if not explicitly assigned in Inspector
-        if (playerTransform == null)
-        {
-            GameObject player = GameObject.FindWithTag("Player");
-            if (player != null)
-            {
-                playerTransform = player.transform;
-            }
-        }
-
-        // Place target in a valid forward position immediately on start
         RelocateTarget();
     }
 
-    // Functionality: Deducts health and relocates target upon destruction
+    // Functionality: Deducts health and relocates upon destruction
     public void TakeDamage(float amount)
     {
         currentHealth -= amount;
 
         if (currentHealth <= 0f)
         {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.RegisterTargetHit();
+            }
+
             RelocateTarget();
         }
     }
 
-    // Functionality: Teleports target strictly in front of player's current view corridor
+    // Functionality: Selects random coordinates and elevates target above ground mesh
     void RelocateTarget()
     {
         currentHealth = maxHealth;
 
-        if (playerTransform != null)
+        for (int attempts = 0; attempts < 15; attempts++)
         {
-            // Pick random lateral offset (left/right) and forward distance
-            float randomXOffset = Random.Range(-horizontalSpread, horizontalSpread);
-            float randomZForward = Random.Range(minForwardDistance, maxForwardDistance);
-            float randomY = Random.Range(minHeight, maxHeight);
+            float randX = Random.Range(minX, maxX);
+            float randZ = Random.Range(minZ, maxZ);
+            Vector3 rayStart = new Vector3(randX, raycastStartHeight, randZ);
 
-            // Compute position using player orientation (transform.forward and transform.right)
-            Vector3 spawnPosition = playerTransform.position
-                                  + (playerTransform.forward * randomZForward)
-                                  + (playerTransform.right * randomXOffset);
-
-            spawnPosition.y = randomY;
-
-            transform.position = spawnPosition;
-        }
-        else
-        {
-            // Fallback: spawn along global positive Z
-            transform.position = new Vector3(
-                Random.Range(-horizontalSpread, horizontalSpread),
-                Random.Range(minHeight, maxHeight),
-                Random.Range(minForwardDistance, maxForwardDistance)
-            );
+            // Cast ray downwards to detect the floor surface
+            if (Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, 50f, groundLayer))
+            {
+                // Feature: Position target on the floor plus vertical height offset
+                transform.position = hit.point + new Vector3(0f, heightOffset, 0f);
+                return;
+            }
         }
     }
 }
