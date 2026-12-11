@@ -1,35 +1,48 @@
 using UnityEngine;
-using UnityEngine.UI;
 
+/// <summary>
+/// Manages player health, damage feedback, fall damage audio, and death notification to GameManager.
+/// </summary>
 public class PlayerHealth : MonoBehaviour
 {
-    // Feature: Vitality attributes
     [Header("Health Settings")]
     public float maxHealth = 100f;
     private float currentHealth;
+    private bool isDead;
 
-    [Header("UI Elements")]
-    public Slider healthSlider;
+    public float CurrentHealth => currentHealth;
 
     void Start()
     {
-        currentHealth = maxHealth;
-        if (healthSlider != null)
-        {
-            healthSlider.maxValue = maxHealth;
-            healthSlider.value = currentHealth;
-        }
+        ResetHealth();
     }
 
-    // Functionality: Depletes health, updates UI bar, and handles player death
-    public void TakeDamage(float damageAmount)
+    /// <summary>
+    /// Restores player health to maximum and synchronizes the HUD.
+    /// </summary>
+    public void ResetHealth()
     {
-        currentHealth = Mathf.Clamp(currentHealth - damageAmount, 0f, maxHealth);
+        currentHealth = maxHealth;
+        isDead = false;
+        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth);
+    }
 
-        if (healthSlider != null)
-        {
-            healthSlider.value = currentHealth;
-        }
+    /// <summary>
+    /// Applies damage from enemy fire or fall impacts and checks for elimination.
+    /// </summary>
+    public void TakeDamage(float damageAmount, bool isFallDamage = false)
+    {
+        if (isDead || damageAmount <= 0f) return;
+        if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
+
+        currentHealth = Mathf.Clamp(currentHealth - damageAmount, 0f, maxHealth);
+        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth);
+        UIManager.Instance?.TriggerDamageFlash(isFallDamage ? 0.65f : 0.5f);
+
+        if (isFallDamage)
+            AudioManager.Instance?.PlayFallDamage();
+        else
+            AudioManager.Instance?.PlayPlayerHurt();
 
         if (currentHealth <= 0f)
         {
@@ -37,10 +50,10 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    // Functionality: Executes player elimination / reset logic
-    void Die()
+    private void Die()
     {
-        Debug.Log("Player eliminated!");
-        // Future expansion: trigger death screen, respawn at checkpoint, etc.
+        if (isDead) return;
+        isDead = true;
+        GameManager.Instance?.TriggerLose(GameManager.GameOverReason.HealthDepleted);
     }
 }

@@ -1,0 +1,552 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Centralizes all HUD elements, dynamic crosshair/hit-markers, damage vignette, pause menu, and results screen.
+/// </summary>
+public class UIManager : MonoBehaviour
+{
+    public static UIManager Instance { get; private set; }
+
+    [Header("Top-Center HUD")]
+    public TextMeshProUGUI timerText;
+    public TextMeshProUGUI hitsText;
+    public TextMeshProUGUI scoreText;
+
+    [Header("Health HUD (Bottom-Left)")]
+    public Slider healthSlider;
+    public Image healthFillImage;
+    public TextMeshProUGUI healthValueText;
+
+    [Header("Ammo HUD (Bottom-Right)")]
+    public TextMeshProUGUI ammoCurrentText;
+    public TextMeshProUGUI ammoReserveText;
+    public TextMeshProUGUI ammoStatusText;
+    public GameObject reloadBarRoot;
+    public Image reloadFillImage;
+    public TextMeshProUGUI pickupToastText;
+
+    [Header("Crosshair & Combat Feedback")]
+    public RectTransform crosshairTop;
+    public RectTransform crosshairBottom;
+    public RectTransform crosshairLeft;
+    public RectTransform crosshairRight;
+    public float baseCrosshairGap = 9f;
+    public float moveSpreadBonus = 7f;
+    public float maxBloomBonus = 20f;
+    public float bloomDecaySpeed = 48f;
+
+    public CanvasGroup hitMarkerGroup;
+    public Image[] hitMarkerImages;
+    public TextMeshProUGUI scorePopupText;
+    public Image damageVignette;
+
+    [Header("Overlay Panels")]
+    public GameObject pausePanel;
+    public GameObject pauseCard;
+    public GameObject inGameSettingsPanel;
+    public Slider inGameMainVolumeSlider;
+    public Slider inGameSoundVolumeSlider;
+    public Slider inGameSfxVolumeSlider;
+    public Slider inGameSensitivitySlider;
+    public TextMeshProUGUI inGameMainVolumeValueText;
+    public TextMeshProUGUI inGameSoundVolumeValueText;
+    public TextMeshProUGUI inGameSfxVolumeValueText;
+    public TextMeshProUGUI inGameSensitivityValueText;
+    public Button inGameResetSettingsButton;
+    public Button inGameCloseSettingsButton;
+    public GameObject resultsPanel;
+    public TextMeshProUGUI resultsTitleText;
+    public TextMeshProUGUI resultsSubtitleText;
+    public TextMeshProUGUI statsHitsText;
+    public TextMeshProUGUI statsHeadshotsText;
+    public TextMeshProUGUI statsScoreText;
+    public TextMeshProUGUI statsAccuracyText;
+    public TextMeshProUGUI statsTimeText;
+    public Button playAgainButton;
+    public Button resultsMainMenuButton;
+    public Button resumeButton;
+    public Button pauseSettingsButton;
+    public Button pauseRestartButton;
+    public Button pauseMainMenuButton;
+
+    public bool IsInGameSettingsOpen => inGameSettingsPanel != null && inGameSettingsPanel.activeSelf;
+
+    private float currentBloom;
+    private bool isMovingSpread;
+    private float hitMarkerTimer;
+    private float hitMarkerDuration = 0.16f;
+    private float scorePopupTimer;
+    private float scorePopupDuration = 0.75f;
+    private Vector2 scorePopupStartPos;
+    private float pickupToastTimer;
+    private float pickupToastDuration = 1.4f;
+    private float damageFlashAlpha;
+
+    void Awake()
+    {
+        if (Instance == null)
+        {
+            Instance = this;
+        }
+        else if (Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        if (scorePopupText != null)
+            scorePopupStartPos = scorePopupText.rectTransform.anchoredPosition;
+    }
+
+    void Start()
+    {
+        if (playAgainButton != null)
+        {
+            playAgainButton.onClick.RemoveAllListeners();
+            playAgainButton.onClick.AddListener(() => GameManager.Instance?.StartNewRound());
+        }
+
+        if (resumeButton != null)
+        {
+            resumeButton.onClick.RemoveAllListeners();
+            resumeButton.onClick.AddListener(() => GameManager.Instance?.SetPaused(false));
+        }
+
+        if (pauseRestartButton != null)
+        {
+            pauseRestartButton.onClick.RemoveAllListeners();
+            pauseRestartButton.onClick.AddListener(() => GameManager.Instance?.StartNewRound());
+        }
+
+        if (pauseMainMenuButton != null)
+        {
+            pauseMainMenuButton.onClick.RemoveAllListeners();
+            pauseMainMenuButton.onClick.AddListener(() => GameManager.Instance?.ReturnToStartScreen());
+        }
+
+        if (pauseSettingsButton != null)
+        {
+            pauseSettingsButton.onClick.RemoveAllListeners();
+            pauseSettingsButton.onClick.AddListener(() => SetInGameSettingsVisible(true));
+        }
+
+        if (inGameResetSettingsButton != null)
+        {
+            inGameResetSettingsButton.onClick.RemoveAllListeners();
+            inGameResetSettingsButton.onClick.AddListener(() =>
+            {
+                GameSettings.ResetDefaults();
+                SyncInGameSettingsSliders();
+            });
+        }
+
+        if (inGameCloseSettingsButton != null)
+        {
+            inGameCloseSettingsButton.onClick.RemoveAllListeners();
+            inGameCloseSettingsButton.onClick.AddListener(() => SetInGameSettingsVisible(false));
+        }
+
+        WireInGameSettingsSliders();
+        SyncInGameSettingsSliders();
+        if (inGameSettingsPanel != null) inGameSettingsPanel.SetActive(false);
+
+        if (resultsMainMenuButton != null)
+        {
+            resultsMainMenuButton.onClick.RemoveAllListeners();
+            resultsMainMenuButton.onClick.AddListener(() => GameManager.Instance?.ReturnToStartScreen());
+        }
+
+        if (hitMarkerGroup != null) hitMarkerGroup.alpha = 0f;
+        if (scorePopupText != null) scorePopupText.gameObject.SetActive(false);
+        if (pickupToastText != null) pickupToastText.gameObject.SetActive(false);
+        if (reloadBarRoot != null) reloadBarRoot.SetActive(false);
+        if (damageVignette != null) SetImageAlpha(damageVignette, 0f);
+    }
+
+    void Update()
+    {
+        UpdateCrosshairVisual();
+        UpdateHitMarker();
+        UpdateScorePopup();
+        UpdatePickupToast();
+        UpdateDamageVignette();
+    }
+
+    private void UpdateCrosshairVisual()
+    {
+        if (currentBloom > 0f)
+            currentBloom = Mathf.Max(0f, currentBloom - bloomDecaySpeed * Time.unscaledDeltaTime);
+
+        float gap = baseCrosshairGap + (isMovingSpread ? moveSpreadBonus : 0f) + currentBloom;
+        if (crosshairTop != null) crosshairTop.anchoredPosition = new Vector2(0f, gap);
+        if (crosshairBottom != null) crosshairBottom.anchoredPosition = new Vector2(0f, -gap);
+        if (crosshairLeft != null) crosshairLeft.anchoredPosition = new Vector2(-gap, 0f);
+        if (crosshairRight != null) crosshairRight.anchoredPosition = new Vector2(gap, 0f);
+    }
+
+    private void UpdateHitMarker()
+    {
+        if (hitMarkerGroup == null || hitMarkerTimer <= 0f) return;
+
+        hitMarkerTimer -= Time.unscaledDeltaTime;
+        float t = Mathf.Clamp01(hitMarkerTimer / hitMarkerDuration);
+        hitMarkerGroup.alpha = t;
+    }
+
+    private void UpdateScorePopup()
+    {
+        if (scorePopupText == null || scorePopupTimer <= 0f) return;
+
+        scorePopupTimer -= Time.unscaledDeltaTime;
+        float progress = 1f - Mathf.Clamp01(scorePopupTimer / scorePopupDuration);
+        scorePopupText.rectTransform.anchoredPosition = scorePopupStartPos + new Vector2(0f, progress * 34f);
+
+        Color c = scorePopupText.color;
+        c.a = 1f - progress;
+        scorePopupText.color = c;
+
+        if (scorePopupTimer <= 0f)
+            scorePopupText.gameObject.SetActive(false);
+    }
+
+    private void UpdatePickupToast()
+    {
+        if (pickupToastText == null || pickupToastTimer <= 0f) return;
+
+        pickupToastTimer -= Time.unscaledDeltaTime;
+        float t = Mathf.Clamp01(pickupToastTimer / pickupToastDuration);
+        Color c = pickupToastText.color;
+        c.a = t;
+        pickupToastText.color = c;
+
+        if (pickupToastTimer <= 0f)
+            pickupToastText.gameObject.SetActive(false);
+    }
+
+    private void UpdateDamageVignette()
+    {
+        if (damageVignette == null || damageFlashAlpha <= 0f) return;
+
+        damageFlashAlpha = Mathf.Max(0f, damageFlashAlpha - 1.75f * Time.unscaledDeltaTime);
+        SetImageAlpha(damageVignette, damageFlashAlpha);
+    }
+
+    private static void SetImageAlpha(Image img, float alpha)
+    {
+        Color c = img.color;
+        c.a = alpha;
+        img.color = c;
+    }
+
+    public void UpdateTimer(float timeRemaining)
+    {
+        if (timerText == null) return;
+        int ceilSeconds = Mathf.CeilToInt(Mathf.Max(0f, timeRemaining));
+        timerText.text = $"TIME: {ceilSeconds}s";
+        timerText.color = ceilSeconds <= 5 ? new Color(1f, 0.36f, 0.32f, 1f) : Color.white;
+    }
+
+    public void UpdateScore(int hits, int quota, int score)
+    {
+        if (hitsText != null)
+            hitsText.text = $"HITS: {hits} / {quota}";
+
+        if (scoreText != null)
+            scoreText.text = $"SCORE: {score}";
+    }
+
+    public void UpdateHealth(float current, float max)
+    {
+        float ratio = max > 0f ? Mathf.Clamp01(current / max) : 0f;
+
+        if (healthSlider != null)
+        {
+            healthSlider.maxValue = max;
+            healthSlider.value = Mathf.Clamp(current, 0f, max);
+        }
+
+        if (healthFillImage != null)
+        {
+            if (ratio > 0.5f)
+                healthFillImage.color = Color.Lerp(new Color(0.95f, 0.72f, 0.16f), new Color(0.22f, 0.82f, 0.42f), (ratio - 0.5f) * 2f);
+            else
+                healthFillImage.color = Color.Lerp(new Color(0.88f, 0.2f, 0.2f), new Color(0.95f, 0.72f, 0.16f), ratio * 2f);
+        }
+
+        if (healthValueText != null)
+            healthValueText.text = $"{Mathf.CeilToInt(Mathf.Max(0f, current))} / {Mathf.CeilToInt(max)}";
+    }
+
+    public void UpdateAmmo(int current, int reserve, bool isReloading)
+    {
+        if (ammoCurrentText != null)
+        {
+            ammoCurrentText.text = current.ToString();
+            ammoCurrentText.color = current <= 8 ? new Color(1f, 0.42f, 0.32f) : Color.white;
+        }
+
+        if (ammoReserveText != null)
+            ammoReserveText.text = $"/ {reserve}";
+
+        if (ammoStatusText != null)
+        {
+            if (isReloading)
+            {
+                ammoStatusText.text = "RELOADING...";
+                ammoStatusText.color = new Color(1f, 0.8f, 0.25f);
+            }
+            else if (current == 0 && reserve == 0)
+            {
+                ammoStatusText.text = "OUT OF AMMO - FIND CRATES";
+                ammoStatusText.color = new Color(1f, 0.35f, 0.3f);
+            }
+            else if (current <= 8 && reserve > 0)
+            {
+                ammoStatusText.text = "PRESS [R] TO RELOAD";
+                ammoStatusText.color = new Color(1f, 0.78f, 0.28f);
+            }
+            else
+            {
+                ammoStatusText.text = "[LMB] FIRE   [R] RELOAD";
+                ammoStatusText.color = new Color(0.76f, 0.8f, 0.85f);
+            }
+        }
+    }
+
+    public void SetReloadProgress(float normalized01, bool visible)
+    {
+        if (reloadBarRoot != null)
+            reloadBarRoot.SetActive(visible);
+
+        if (reloadFillImage != null)
+            reloadFillImage.fillAmount = Mathf.Clamp01(normalized01);
+    }
+
+    public void ShowHitMarker(bool isHeadshot, bool eliminated)
+    {
+        if (hitMarkerGroup == null) return;
+
+        hitMarkerDuration = isHeadshot ? 0.22f : 0.14f;
+        hitMarkerTimer = hitMarkerDuration;
+        hitMarkerGroup.alpha = 1f;
+        hitMarkerGroup.transform.localScale = Vector3.one * (isHeadshot ? 1.35f : (eliminated ? 1.15f : 0.95f));
+
+        Color markerColor = isHeadshot
+            ? new Color(1f, 0.78f, 0.16f, 1f)
+            : (eliminated ? new Color(1f, 0.36f, 0.28f, 1f) : Color.white);
+
+        if (hitMarkerImages != null)
+        {
+            foreach (var img in hitMarkerImages)
+            {
+                if (img != null) img.color = markerColor;
+            }
+        }
+    }
+
+    public void ShowScorePopup(string text, Color color)
+    {
+        if (scorePopupText == null) return;
+
+        scorePopupText.gameObject.SetActive(true);
+        scorePopupText.text = text;
+        scorePopupText.color = color;
+        scorePopupText.rectTransform.anchoredPosition = scorePopupStartPos;
+        scorePopupTimer = scorePopupDuration;
+    }
+
+    public void ShowPickupToast(string text)
+    {
+        if (pickupToastText == null) return;
+
+        pickupToastText.gameObject.SetActive(true);
+        pickupToastText.text = text;
+        pickupToastText.color = new Color(0.35f, 0.96f, 0.56f, 1f);
+        pickupToastTimer = pickupToastDuration;
+    }
+
+    public void TriggerDamageFlash(float intensity = 0.55f)
+    {
+        damageFlashAlpha = Mathf.Clamp(Mathf.Max(damageFlashAlpha, intensity), 0f, 0.85f);
+        if (damageVignette != null)
+            SetImageAlpha(damageVignette, damageFlashAlpha);
+    }
+
+    public void AddCrosshairBloom(float amount)
+    {
+        currentBloom = Mathf.Min(maxBloomBonus, currentBloom + amount);
+    }
+
+    public void SetMovingSpread(bool isMoving)
+    {
+        isMovingSpread = isMoving;
+    }
+
+    public void SetPauseVisible(bool visible)
+    {
+        if (visible)
+        {
+            if (inGameSettingsPanel != null)
+                inGameSettingsPanel.SetActive(false);
+            if (pauseCard != null)
+                pauseCard.SetActive(true);
+        }
+        else
+        {
+            if (inGameSettingsPanel != null && inGameSettingsPanel.activeSelf)
+            {
+                inGameSettingsPanel.SetActive(false);
+                GameSettings.Save();
+            }
+            if (pauseCard != null)
+                pauseCard.SetActive(true);
+        }
+
+        if (pausePanel != null)
+            pausePanel.SetActive(visible);
+    }
+
+    public void SetInGameSettingsVisible(bool visible)
+    {
+        if (visible)
+        {
+            SyncInGameSettingsSliders();
+            if (pauseCard != null) pauseCard.SetActive(false);
+            if (inGameSettingsPanel != null) inGameSettingsPanel.SetActive(true);
+        }
+        else
+        {
+            GameSettings.Save();
+            if (inGameSettingsPanel != null) inGameSettingsPanel.SetActive(false);
+            if (pauseCard != null) pauseCard.SetActive(true);
+        }
+    }
+
+    private void WireInGameSettingsSliders()
+    {
+        if (inGameMainVolumeSlider != null)
+        {
+            inGameMainVolumeSlider.minValue = 0f;
+            inGameMainVolumeSlider.maxValue = 1f;
+            inGameMainVolumeSlider.onValueChanged.RemoveAllListeners();
+            inGameMainVolumeSlider.onValueChanged.AddListener(v =>
+            {
+                GameSettings.MainVolume = v;
+                UpdatePercentLabel(inGameMainVolumeValueText, v);
+            });
+        }
+
+        if (inGameSoundVolumeSlider != null)
+        {
+            inGameSoundVolumeSlider.minValue = 0f;
+            inGameSoundVolumeSlider.maxValue = 1f;
+            inGameSoundVolumeSlider.onValueChanged.RemoveAllListeners();
+            inGameSoundVolumeSlider.onValueChanged.AddListener(v =>
+            {
+                GameSettings.SoundVolume = v;
+                UpdatePercentLabel(inGameSoundVolumeValueText, v);
+            });
+        }
+
+        if (inGameSfxVolumeSlider != null)
+        {
+            inGameSfxVolumeSlider.minValue = 0f;
+            inGameSfxVolumeSlider.maxValue = 1f;
+            inGameSfxVolumeSlider.onValueChanged.RemoveAllListeners();
+            inGameSfxVolumeSlider.onValueChanged.AddListener(v =>
+            {
+                GameSettings.SfxVolume = v;
+                UpdatePercentLabel(inGameSfxVolumeValueText, v);
+            });
+        }
+
+        if (inGameSensitivitySlider != null)
+        {
+            inGameSensitivitySlider.minValue = GameSettings.MinSensitivity;
+            inGameSensitivitySlider.maxValue = GameSettings.MaxSensitivity;
+            inGameSensitivitySlider.onValueChanged.RemoveAllListeners();
+            inGameSensitivitySlider.onValueChanged.AddListener(v =>
+            {
+                GameSettings.MouseSensitivity = v;
+                UpdateSensitivityLabel(inGameSensitivityValueText, v);
+            });
+        }
+    }
+
+    private void SyncInGameSettingsSliders()
+    {
+        if (inGameMainVolumeSlider != null)
+            inGameMainVolumeSlider.SetValueWithoutNotify(GameSettings.MainVolume);
+        UpdatePercentLabel(inGameMainVolumeValueText, GameSettings.MainVolume);
+
+        if (inGameSoundVolumeSlider != null)
+            inGameSoundVolumeSlider.SetValueWithoutNotify(GameSettings.SoundVolume);
+        UpdatePercentLabel(inGameSoundVolumeValueText, GameSettings.SoundVolume);
+
+        if (inGameSfxVolumeSlider != null)
+            inGameSfxVolumeSlider.SetValueWithoutNotify(GameSettings.SfxVolume);
+        UpdatePercentLabel(inGameSfxVolumeValueText, GameSettings.SfxVolume);
+
+        if (inGameSensitivitySlider != null)
+            inGameSensitivitySlider.SetValueWithoutNotify(GameSettings.MouseSensitivity);
+        UpdateSensitivityLabel(inGameSensitivityValueText, GameSettings.MouseSensitivity);
+    }
+
+    private static void UpdatePercentLabel(TextMeshProUGUI label, float value)
+    {
+        if (label != null)
+            label.text = $"{Mathf.RoundToInt(Mathf.Clamp01(value) * 100f)}%";
+    }
+
+    private static void UpdateSensitivityLabel(TextMeshProUGUI label, float value)
+    {
+        if (label != null)
+            label.text = $"{value:F2}";
+    }
+
+    public void ShowResults(
+        bool won,
+        string reason,
+        int hits,
+        int quota,
+        int headshots,
+        int score,
+        float accuracyPercent,
+        float timeRemaining)
+    {
+        if (resultsPanel != null)
+            resultsPanel.SetActive(true);
+
+        if (resultsTitleText != null)
+        {
+            resultsTitleText.text = won ? "MISSION COMPLETE" : "SESSION TERMINATED";
+            resultsTitleText.color = won ? new Color(0.28f, 0.92f, 0.52f) : new Color(1f, 0.36f, 0.32f);
+        }
+
+        if (resultsSubtitleText != null)
+            resultsSubtitleText.text = reason;
+
+        if (statsHitsText != null)
+            statsHitsText.text = $"{hits} / {quota}";
+
+        if (statsHeadshotsText != null)
+            statsHeadshotsText.text = headshots.ToString();
+
+        if (statsScoreText != null)
+            statsScoreText.text = score.ToString();
+
+        if (statsAccuracyText != null)
+            statsAccuracyText.text = $"{accuracyPercent:F1}%";
+
+        if (statsTimeText != null)
+            statsTimeText.text = $"{timeRemaining:F1}s";
+    }
+
+    public void HideResults()
+    {
+        if (resultsPanel != null)
+            resultsPanel.SetActive(false);
+    }
+}
