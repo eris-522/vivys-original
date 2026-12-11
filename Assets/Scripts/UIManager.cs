@@ -67,11 +67,30 @@ public class UIManager : MonoBehaviour
     public Button playAgainButton;
     public Button resultsMainMenuButton;
     public Button resumeButton;
+    public Button pauseDifficultyButton;
     public Button pauseSettingsButton;
     public Button pauseRestartButton;
     public Button pauseMainMenuButton;
 
+    [Header("In-Game Difficulty Panel")]
+    public GameObject inGameDifficultyPanel;
+    public Button diffCycleButton;
+    public TextMeshProUGUI diffValueText;
+    public TextMeshProUGUI diffDescText;
+    public Button ammoModeButton;
+    public TextMeshProUGUI ammoModeValueText;
+    public Button lifeModeButton;
+    public TextMeshProUGUI lifeModeValueText;
+    public Button timeModeButton;
+    public TextMeshProUGUI timeModeValueText;
+    public Button enemyQuotaButton;
+    public TextMeshProUGUI enemyQuotaValueText;
+    public TextMeshProUGUI computedTimerPreviewText;
+    public Button difficultyApplyRestartButton;
+    public Button difficultyBackButton;
+
     public bool IsInGameSettingsOpen => inGameSettingsPanel != null && inGameSettingsPanel.activeSelf;
+    public bool IsInGameDifficultyOpen => inGameDifficultyPanel != null && inGameDifficultyPanel.activeSelf;
 
     private float currentBloom;
     private bool isMovingSpread;
@@ -131,6 +150,16 @@ public class UIManager : MonoBehaviour
             pauseSettingsButton.onClick.RemoveAllListeners();
             pauseSettingsButton.onClick.AddListener(() => SetInGameSettingsVisible(true));
         }
+
+        if (pauseDifficultyButton != null)
+        {
+            pauseDifficultyButton.onClick.RemoveAllListeners();
+            pauseDifficultyButton.onClick.AddListener(() => SetInGameDifficultyVisible(true));
+        }
+
+        WireInGameDifficultyControls();
+        RefreshDifficultyUI();
+        if (inGameDifficultyPanel != null) inGameDifficultyPanel.SetActive(false);
 
         if (inGameResetSettingsButton != null)
         {
@@ -240,12 +269,24 @@ public class UIManager : MonoBehaviour
         img.color = c;
     }
 
-    public void UpdateTimer(float timeRemaining)
+    public void UpdateTimer(float timeRemaining, bool isInfinite = false)
     {
         if (timerText == null) return;
+        if (isInfinite || timeRemaining < 0f)
+        {
+            timerText.text = "TIME: \u221E";
+            timerText.color = new Color(0.55f, 0.92f, 1f, 1f);
+            return;
+        }
+
         int ceilSeconds = Mathf.CeilToInt(Mathf.Max(0f, timeRemaining));
         timerText.text = $"TIME: {ceilSeconds}s";
-        timerText.color = ceilSeconds <= 5 ? new Color(1f, 0.36f, 0.32f, 1f) : Color.white;
+        if (ceilSeconds <= 5)
+            timerText.color = new Color(1f, 0.34f, 0.30f, 1f);
+        else if (ceilSeconds <= 10)
+            timerText.color = new Color(1f, 0.78f, 0.24f, 1f);
+        else
+            timerText.color = Color.white;
     }
 
     public void UpdateScore(int hits, int quota, int score)
@@ -257,8 +298,22 @@ public class UIManager : MonoBehaviour
             scoreText.text = $"SCORE: {score}";
     }
 
-    public void UpdateHealth(float current, float max)
+    public void UpdateHealth(float current, float max, bool isInfinite = false)
     {
+        if (isInfinite)
+        {
+            if (healthSlider != null)
+            {
+                healthSlider.maxValue = max;
+                healthSlider.value = max;
+            }
+            if (healthFillImage != null)
+                healthFillImage.color = new Color(0.28f, 0.88f, 0.96f);
+            if (healthValueText != null)
+                healthValueText.text = "\u221E / \u221E";
+            return;
+        }
+
         float ratio = max > 0f ? Mathf.Clamp01(current / max) : 0f;
 
         if (healthSlider != null)
@@ -279,8 +334,25 @@ public class UIManager : MonoBehaviour
             healthValueText.text = $"{Mathf.CeilToInt(Mathf.Max(0f, current))} / {Mathf.CeilToInt(max)}";
     }
 
-    public void UpdateAmmo(int current, int reserve, bool isReloading)
+    public void UpdateAmmo(int current, int reserve, bool isReloading, bool isInfinite = false)
     {
+        if (isInfinite)
+        {
+            if (ammoCurrentText != null)
+            {
+                ammoCurrentText.text = "\u221E";
+                ammoCurrentText.color = new Color(0.45f, 0.95f, 1f);
+            }
+            if (ammoReserveText != null)
+                ammoReserveText.text = "/ \u221E";
+            if (ammoStatusText != null)
+            {
+                ammoStatusText.text = "INFINITE AMMO   [LMB] FIRE";
+                ammoStatusText.color = new Color(0.55f, 0.92f, 1f);
+            }
+            return;
+        }
+
         if (ammoCurrentText != null)
         {
             ammoCurrentText.text = current.ToString();
@@ -390,6 +462,8 @@ public class UIManager : MonoBehaviour
         {
             if (inGameSettingsPanel != null)
                 inGameSettingsPanel.SetActive(false);
+            if (inGameDifficultyPanel != null)
+                inGameDifficultyPanel.SetActive(false);
             if (pauseCard != null)
                 pauseCard.SetActive(true);
         }
@@ -398,6 +472,11 @@ public class UIManager : MonoBehaviour
             if (inGameSettingsPanel != null && inGameSettingsPanel.activeSelf)
             {
                 inGameSettingsPanel.SetActive(false);
+                GameSettings.Save();
+            }
+            if (inGameDifficultyPanel != null && inGameDifficultyPanel.activeSelf)
+            {
+                inGameDifficultyPanel.SetActive(false);
                 GameSettings.Save();
             }
             if (pauseCard != null)
@@ -414,6 +493,7 @@ public class UIManager : MonoBehaviour
         {
             SyncInGameSettingsSliders();
             if (pauseCard != null) pauseCard.SetActive(false);
+            if (inGameDifficultyPanel != null) inGameDifficultyPanel.SetActive(false);
             if (inGameSettingsPanel != null) inGameSettingsPanel.SetActive(true);
         }
         else
@@ -421,6 +501,127 @@ public class UIManager : MonoBehaviour
             GameSettings.Save();
             if (inGameSettingsPanel != null) inGameSettingsPanel.SetActive(false);
             if (pauseCard != null) pauseCard.SetActive(true);
+        }
+    }
+
+    public void SetInGameDifficultyVisible(bool visible)
+    {
+        if (visible)
+        {
+            RefreshDifficultyUI();
+            if (pauseCard != null) pauseCard.SetActive(false);
+            if (inGameSettingsPanel != null) inGameSettingsPanel.SetActive(false);
+            if (inGameDifficultyPanel != null) inGameDifficultyPanel.SetActive(true);
+        }
+        else
+        {
+            GameSettings.Save();
+            GameManager.Instance?.ApplyLiveMatchSettings();
+            if (inGameDifficultyPanel != null) inGameDifficultyPanel.SetActive(false);
+            if (pauseCard != null) pauseCard.SetActive(true);
+        }
+    }
+
+    private void WireInGameDifficultyControls()
+    {
+        if (diffCycleButton != null)
+        {
+            diffCycleButton.onClick.RemoveAllListeners();
+            diffCycleButton.onClick.AddListener(() =>
+            {
+                GameSettings.Difficulty = (GameSettings.Difficulty % 4) + 1;
+                GameSettings.Save();
+                RefreshDifficultyUI();
+                GameManager.Instance?.ApplyLiveMatchSettings();
+            });
+        }
+
+        if (ammoModeButton != null)
+        {
+            ammoModeButton.onClick.RemoveAllListeners();
+            ammoModeButton.onClick.AddListener(() =>
+            {
+                GameSettings.InfiniteAmmo = !GameSettings.InfiniteAmmo;
+                GameSettings.Save();
+                RefreshDifficultyUI();
+                GameManager.Instance?.ApplyLiveMatchSettings();
+            });
+        }
+
+        if (lifeModeButton != null)
+        {
+            lifeModeButton.onClick.RemoveAllListeners();
+            lifeModeButton.onClick.AddListener(() =>
+            {
+                GameSettings.InfiniteLife = !GameSettings.InfiniteLife;
+                GameSettings.Save();
+                RefreshDifficultyUI();
+                GameManager.Instance?.ApplyLiveMatchSettings();
+            });
+        }
+
+        if (timeModeButton != null)
+        {
+            timeModeButton.onClick.RemoveAllListeners();
+            timeModeButton.onClick.AddListener(() =>
+            {
+                GameSettings.InfiniteTime = !GameSettings.InfiniteTime;
+                GameSettings.Save();
+                RefreshDifficultyUI();
+                GameManager.Instance?.ApplyLiveMatchSettings();
+            });
+        }
+
+        if (enemyQuotaButton != null)
+        {
+            enemyQuotaButton.onClick.RemoveAllListeners();
+            enemyQuotaButton.onClick.AddListener(() =>
+            {
+                int q = GameSettings.EnemyQuota;
+                GameSettings.EnemyQuota = q == 10 ? 20 : (q == 20 ? 30 : 10);
+                GameSettings.Save();
+                RefreshDifficultyUI();
+                GameManager.Instance?.ApplyLiveMatchSettings();
+            });
+        }
+
+        if (difficultyApplyRestartButton != null)
+        {
+            difficultyApplyRestartButton.onClick.RemoveAllListeners();
+            difficultyApplyRestartButton.onClick.AddListener(() =>
+            {
+                GameSettings.Save();
+                GameManager.Instance?.StartNewRound();
+            });
+        }
+
+        if (difficultyBackButton != null)
+        {
+            difficultyBackButton.onClick.RemoveAllListeners();
+            difficultyBackButton.onClick.AddListener(() => SetInGameDifficultyVisible(false));
+        }
+    }
+
+    public void RefreshDifficultyUI()
+    {
+        int diff = GameSettings.Difficulty;
+        if (diffValueText != null)
+            diffValueText.text = $"LEVEL {diff}";
+        if (diffDescText != null)
+            diffDescText.text = GameSettings.GetDifficultyDescription(diff);
+        if (ammoModeValueText != null)
+            ammoModeValueText.text = GameSettings.InfiniteAmmo ? "INFINITE" : "LIMITED";
+        if (lifeModeValueText != null)
+            lifeModeValueText.text = GameSettings.InfiniteLife ? "INFINITE" : "LIMITED";
+        if (timeModeValueText != null)
+            timeModeValueText.text = GameSettings.InfiniteTime ? "INFINITE" : "TIMED";
+        if (enemyQuotaValueText != null)
+            enemyQuotaValueText.text = $"{GameSettings.EnemyQuota} ENEMIES";
+        if (computedTimerPreviewText != null)
+        {
+            computedTimerPreviewText.text = GameSettings.InfiniteTime
+                ? "ROUND TIMER: INFINITE"
+                : $"ROUND TIMER: {Mathf.RoundToInt(GameSettings.GetRecommendedRoundDuration())}s ({GameSettings.EnemyQuota} TARGETS)";
         }
     }
 
@@ -541,7 +742,7 @@ public class UIManager : MonoBehaviour
             statsAccuracyText.text = $"{accuracyPercent:F1}%";
 
         if (statsTimeText != null)
-            statsTimeText.text = $"{timeRemaining:F1}s";
+            statsTimeText.text = (timeRemaining < 0f || GameSettings.InfiniteTime) ? "\u221E" : $"{timeRemaining:F1}s";
     }
 
     public void HideResults()

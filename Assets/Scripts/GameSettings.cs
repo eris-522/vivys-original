@@ -11,6 +11,12 @@ public static class GameSettings
     public const float DefaultSfxVolume = 1.0f;
     public const float DefaultMouseSensitivity = 0.16f;
 
+    public const int DefaultDifficulty = 2;
+    public const bool DefaultInfiniteAmmo = false;
+    public const bool DefaultInfiniteLife = false;
+    public const bool DefaultInfiniteTime = false;
+    public const int DefaultEnemyQuota = 10;
+
     public const float MinSensitivity = 0.05f;
     public const float MaxSensitivity = 0.60f;
 
@@ -18,12 +24,22 @@ public static class GameSettings
     private const string KeySoundVolume = "CC_SoundVolume";
     private const string KeySfxVolume = "CC_SfxVolume";
     private const string KeyMouseSensitivity = "CC_MouseSensitivity";
+    private const string KeyDifficulty = "CC_Difficulty";
+    private const string KeyInfiniteAmmo = "CC_InfiniteAmmo";
+    private const string KeyInfiniteLife = "CC_InfiniteLife";
+    private const string KeyInfiniteTime = "CC_InfiniteTime";
+    private const string KeyEnemyQuota = "CC_EnemyQuota";
 
     private static bool loaded;
     private static float mainVolume;
     private static float soundVolume;
     private static float sfxVolume;
     private static float mouseSensitivity;
+    private static int difficulty;
+    private static bool infiniteAmmo;
+    private static bool infiniteLife;
+    private static bool infiniteTime;
+    private static int enemyQuota;
 
     public static event Action OnSettingsChanged;
 
@@ -96,6 +112,109 @@ public static class GameSettings
         }
     }
 
+    public static int Difficulty
+    {
+        get
+        {
+            EnsureLoaded();
+            return difficulty;
+        }
+        set
+        {
+            EnsureLoaded();
+            int clamped = Mathf.Clamp(value, 1, 4);
+            difficulty = clamped;
+            PlayerPrefs.SetInt(KeyDifficulty, clamped);
+            OnSettingsChanged?.Invoke();
+        }
+    }
+
+    public static bool InfiniteAmmo
+    {
+        get
+        {
+            EnsureLoaded();
+            return infiniteAmmo;
+        }
+        set
+        {
+            EnsureLoaded();
+            infiniteAmmo = value;
+            PlayerPrefs.SetInt(KeyInfiniteAmmo, value ? 1 : 0);
+            OnSettingsChanged?.Invoke();
+        }
+    }
+
+    public static bool InfiniteLife
+    {
+        get
+        {
+            EnsureLoaded();
+            return infiniteLife;
+        }
+        set
+        {
+            EnsureLoaded();
+            infiniteLife = value;
+            PlayerPrefs.SetInt(KeyInfiniteLife, value ? 1 : 0);
+            OnSettingsChanged?.Invoke();
+        }
+    }
+
+    public static bool InfiniteTime
+    {
+        get
+        {
+            EnsureLoaded();
+            return infiniteTime;
+        }
+        set
+        {
+            EnsureLoaded();
+            infiniteTime = value;
+            PlayerPrefs.SetInt(KeyInfiniteTime, value ? 1 : 0);
+            OnSettingsChanged?.Invoke();
+        }
+    }
+
+    public static int EnemyQuota
+    {
+        get
+        {
+            EnsureLoaded();
+            return enemyQuota;
+        }
+        set
+        {
+            EnsureLoaded();
+            int snapped = value <= 10 ? 10 : (value <= 20 ? 20 : 30);
+            enemyQuota = snapped;
+            PlayerPrefs.SetInt(KeyEnemyQuota, snapped);
+            OnSettingsChanged?.Invoke();
+        }
+    }
+
+    public static float GetRecommendedRoundDuration()
+    {
+        EnsureLoaded();
+        int tier = Mathf.Clamp(enemyQuota / 10, 1, 3);
+        float baseTime = 30f + (tier - 1) * 25f;
+        float diffBonus = difficulty == 3 ? tier * 10f : (difficulty == 4 ? tier * 15f : 0f);
+        return baseTime + diffBonus;
+    }
+
+    public static string GetDifficultyDescription(int diff)
+    {
+        return diff switch
+        {
+            1 => "DIFFICULTY 1: 1-shot all hits, enemies do not shoot back",
+            2 => "DIFFICULTY 2: Default (1-shot head / 2-shot body), enemies shoot back",
+            3 => "DIFFICULTY 3: Enemies have energy shields & shoot back",
+            4 => "DIFFICULTY 4: Moving enemies with shields that shoot back",
+            _ => "DIFFICULTY 2: Default"
+        };
+    }
+
     private static void EnsureLoaded()
     {
         if (loaded) return;
@@ -103,6 +222,12 @@ public static class GameSettings
         soundVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySoundVolume, DefaultSoundVolume));
         sfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySfxVolume, DefaultSfxVolume));
         mouseSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(KeyMouseSensitivity, DefaultMouseSensitivity), MinSensitivity, MaxSensitivity);
+        difficulty = Mathf.Clamp(PlayerPrefs.GetInt(KeyDifficulty, DefaultDifficulty), 1, 4);
+        infiniteAmmo = PlayerPrefs.GetInt(KeyInfiniteAmmo, DefaultInfiniteAmmo ? 1 : 0) != 0;
+        infiniteLife = PlayerPrefs.GetInt(KeyInfiniteLife, DefaultInfiniteLife ? 1 : 0) != 0;
+        infiniteTime = PlayerPrefs.GetInt(KeyInfiniteTime, DefaultInfiniteTime ? 1 : 0) != 0;
+        int q = PlayerPrefs.GetInt(KeyEnemyQuota, DefaultEnemyQuota);
+        enemyQuota = q <= 10 ? 10 : (q <= 20 ? 20 : 30);
         loaded = true;
     }
 
@@ -125,11 +250,21 @@ public static class GameSettings
         soundVolume = DefaultSoundVolume;
         sfxVolume = DefaultSfxVolume;
         mouseSensitivity = DefaultMouseSensitivity;
+        difficulty = DefaultDifficulty;
+        infiniteAmmo = DefaultInfiniteAmmo;
+        infiniteLife = DefaultInfiniteLife;
+        infiniteTime = DefaultInfiniteTime;
+        enemyQuota = DefaultEnemyQuota;
 
         PlayerPrefs.SetFloat(KeyMainVolume, mainVolume);
         PlayerPrefs.SetFloat(KeySoundVolume, soundVolume);
         PlayerPrefs.SetFloat(KeySfxVolume, sfxVolume);
         PlayerPrefs.SetFloat(KeyMouseSensitivity, mouseSensitivity);
+        PlayerPrefs.SetInt(KeyDifficulty, difficulty);
+        PlayerPrefs.SetInt(KeyInfiniteAmmo, 0);
+        PlayerPrefs.SetInt(KeyInfiniteLife, 0);
+        PlayerPrefs.SetInt(KeyInfiniteTime, 0);
+        PlayerPrefs.SetInt(KeyEnemyQuota, enemyQuota);
 
         Save();
         ApplyAll();

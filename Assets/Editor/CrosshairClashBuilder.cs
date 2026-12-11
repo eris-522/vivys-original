@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Video;
@@ -37,6 +38,7 @@ public static class CrosshairClashBuilder
     private const string AnimationsDir = "Assets/Animations/Weapons";
     private const string PlayerAnimationsDir = "Assets/Animations/Player";
     private const string MaterialsDir = "Assets/Materials/Generated";
+    private const string StylizedMaterialsDir = "Assets/Materials/Stylized";
     private const string PrefabsDir = "Assets/Prefabs";
 
     private const string SoldierModelPath = "Assets/LowPolySoldiers_demo/models/Soldier_demo.FBX";
@@ -130,17 +132,23 @@ public static class CrosshairClashBuilder
             ["player_hurt"] = () => SynthToneBurst(sampleRate, 0.22f, 190f, 85f, 0.7f),
             ["fall_damage"] = () => SynthThud(sampleRate, 0.26f),
             ["ammo_pickup"] = () => SynthChime(sampleRate, new[] { 660f, 880f, 1180f }, 0.24f, 0.55f),
-            ["countdown_tick"] = () => SynthClick(sampleRate, 0.07f, 960f, 960f),
-            ["victory"] = () => SynthChime(sampleRate, new[] { 523.25f, 659.25f, 783.99f, 1046.5f }, 0.55f, 0.6f),
-            ["defeat"] = () => SynthChime(sampleRate, new[] { 392f, 349.23f, 293.66f, 220f }, 0.6f, 0.55f),
+            ["countdown_10s"] = () => SynthCountdown10s(sampleRate),
+            ["countdown_tick"] = () => SynthClick(sampleRate, 0.08f, 1020f, 760f),
+            ["shield_break"] = () => SynthShieldBreak(sampleRate),
+            ["victory"] = () => SynthVictoryFanfare(sampleRate),
+            ["defeat"] = () => SynthDefeatStinger(sampleRate),
             ["ui_hover"] = () => SynthUiHover(sampleRate),
-            ["ui_click"] = () => SynthUiClick(sampleRate)
+            ["ui_click"] = () => SynthUiClick(sampleRate),
+            ["footstep_01"] = () => SynthFootstep(sampleRate, 701),
+            ["footstep_02"] = () => SynthFootstep(sampleRate, 702),
+            ["footstep_03"] = () => SynthFootstep(sampleRate, 703)
         };
 
         foreach (var kv in specs)
         {
             string wavPath = $"{AudioDir}/{kv.Key}.wav";
-            WriteWavFile(wavPath, sampleRate, kv.Value());
+            if (!File.Exists(wavPath) || new FileInfo(wavPath).Length <= 44)
+                WriteWavFile(wavPath, sampleRate, kv.Value());
         }
 
         AssetDatabase.Refresh();
@@ -321,6 +329,112 @@ public static class CrosshairClashBuilder
         return data;
     }
 
+    private static float[] SynthCountdown10s(int sr)
+    {
+        int len = Mathf.RoundToInt(sr * 0.36f);
+        float[] data = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)sr;
+            float p1 = Mathf.Sin(2f * Mathf.PI * 880f * t) * Mathf.Exp(-t * 24f) * 0.58f;
+            float t2 = Mathf.Max(0f, t - 0.14f);
+            float p2 = t >= 0.14f ? Mathf.Sin(2f * Mathf.PI * 1318.5f * t2) * Mathf.Exp(-t2 * 16f) * 0.68f : 0f;
+            data[i] = Mathf.Clamp(p1 + p2, -0.92f, 0.92f);
+        }
+        return data;
+    }
+
+    private static float[] SynthShieldBreak(int sr)
+    {
+        int len = Mathf.RoundToInt(sr * 0.34f);
+        float[] data = new float[len];
+        System.Random rng = new System.Random(404);
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)sr;
+            float env = Mathf.Exp(-t * 11f);
+            float sweep = Mathf.Lerp(1750f, 360f, Mathf.Pow(t / 0.34f, 0.55f));
+            float tone = Mathf.Sin(2f * Mathf.PI * sweep * t) + 0.45f * Mathf.Sin(2f * Mathf.PI * (sweep * 1.41f) * t);
+            float shatter = (float)(rng.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-t * 24f) * 0.45f;
+            data[i] = Mathf.Clamp((tone * 0.42f * env) + shatter, -0.92f, 0.92f);
+        }
+        return data;
+    }
+
+    private static float[] SynthVictoryFanfare(int sr)
+    {
+        int len = Mathf.RoundToInt(sr * 0.95f);
+        float[] data = new float[len];
+        float[] notes = { 523.25f, 659.25f, 783.99f, 1046.50f };
+        float[] starts = { 0f, 0.12f, 0.24f, 0.38f };
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)sr;
+            float sum = 0f;
+            for (int n = 0; n < notes.Length; n++)
+            {
+                float nt = t - starts[n];
+                if (nt >= 0f)
+                {
+                    float decay = n == notes.Length - 1 ? 3.8f : 7.5f;
+                    float env = Mathf.Sin(Mathf.Min(1f, nt / 0.015f) * Mathf.PI * 0.5f) * Mathf.Exp(-nt * decay);
+                    float wave = Mathf.Sin(2f * Mathf.PI * notes[n] * nt) + 0.32f * Mathf.Sin(4f * Mathf.PI * notes[n] * nt);
+                    sum += wave * env;
+                }
+            }
+            data[i] = Mathf.Clamp(sum * 0.34f, -0.94f, 0.94f);
+        }
+        return data;
+    }
+
+    private static float[] SynthDefeatStinger(int sr)
+    {
+        int len = Mathf.RoundToInt(sr * 0.95f);
+        float[] data = new float[len];
+        float[] notes = { 349.23f, 311.13f, 261.63f, 196.00f };
+        float[] starts = { 0f, 0.16f, 0.32f, 0.48f };
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)sr;
+            float sum = 0f;
+            for (int n = 0; n < notes.Length; n++)
+            {
+                float nt = t - starts[n];
+                if (nt >= 0f)
+                {
+                    float decay = n == notes.Length - 1 ? 3.6f : 6.5f;
+                    float env = Mathf.Sin(Mathf.Min(1f, nt / 0.02f) * Mathf.PI * 0.5f) * Mathf.Exp(-nt * decay);
+                    float wave = Mathf.Sin(2f * Mathf.PI * notes[n] * nt) + 0.38f * Mathf.Sin(2f * Mathf.PI * (notes[n] * 0.5f) * nt);
+                    sum += wave * env;
+                }
+            }
+            data[i] = Mathf.Clamp(sum * 0.36f, -0.94f, 0.94f);
+        }
+        return data;
+    }
+
+    private static float[] SynthFootstep(int sr, int seed)
+    {
+        int len = Mathf.RoundToInt(sr * 0.14f);
+        float[] data = new float[len];
+        System.Random rng = new System.Random(seed);
+        float prevNoise = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)sr;
+            // Soft desert boot heel thud + dry sand/gravel grit crunch
+            float thudEnv = Mathf.Exp(-t * 36f);
+            float thud = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(118f, 52f, t / 0.14f) * t) * thudEnv * 0.58f;
+
+            float raw = (float)(rng.NextDouble() * 2.0 - 1.0);
+            float grit = (raw - prevNoise * 0.65f);
+            prevNoise = raw;
+            float gritEnv = Mathf.Sin(Mathf.Min(1f, t / 0.012f) * Mathf.PI * 0.5f) * Mathf.Exp(-t * 24f);
+            data[i] = Mathf.Clamp(thud + grit * gritEnv * 0.32f, -0.85f, 0.85f);
+        }
+        return data;
+    }
+
     private static void WriteWavFile(string path, int sampleRate, float[] samples)
     {
         using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
@@ -356,10 +470,13 @@ public static class CrosshairClashBuilder
     {
         if (!Directory.Exists(MaterialsDir))
             Directory.CreateDirectory(MaterialsDir);
+        if (!Directory.Exists(StylizedMaterialsDir))
+            Directory.CreateDirectory(StylizedMaterialsDir);
 
         Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
         Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? lit;
         Shader particleUnlit = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? unlit;
+        Shader shieldShader = Shader.Find("Custom/StylizedEnemyShield") ?? unlit;
 
         var mats = new Dictionary<string, Material>
         {
@@ -381,6 +498,7 @@ public static class CrosshairClashBuilder
             ["EnemyHead"] = CreateMat("EnemyHead", lit, new Color(0.24f, 0.26f, 0.3f), 0.5f, 0.6f),
             ["EnemyVisor"] = CreateMat("EnemyVisor", unlit, new Color(1f, 0.28f, 0.12f), 0f, 0f, new Color(1f, 0.28f, 0.12f) * 2.2f),
             ["EnemyTelegraph"] = CreateMat("EnemyTelegraph", lit, new Color(0.6f, 0.12f, 0.08f), 0f, 0.8f, new Color(0.5f, 0.1f, 0.05f)),
+            ["EnemyShield"] = CreateStylizedShieldMat(shieldShader),
 
             // Combat VFX & Projectiles
             ["Tracer"] = CreateMat("Tracer", particleUnlit, new Color(1f, 0.85f, 0.35f, 0.95f), 0f, 0f, new Color(1f, 0.82f, 0.28f) * 2f),
@@ -394,10 +512,68 @@ public static class CrosshairClashBuilder
             // Minimap Blips (Unlit bright)
             ["BlipPlayer"] = CreateMat("BlipPlayer", unlit, new Color(0.22f, 0.95f, 0.45f)),
             ["BlipEnemy"] = CreateMat("BlipEnemy", unlit, new Color(1f, 0.22f, 0.22f)),
-            ["BlipAmmo"] = CreateMat("BlipAmmo", unlit, new Color(1f, 0.82f, 0.2f))
+            ["BlipAmmo"] = CreateMat("BlipAmmo", unlit, new Color(1f, 0.82f, 0.2f)),
+
+            // Stylized Exposed Wall Brick Variations (saved in Assets/Materials/Stylized)
+            ["Brick_WarmSandstone"] = CreateStylizedMat("Brick_WarmSandstone", lit, new Color(0.79f, 0.64f, 0.48f), 0f, 0.20f),
+            ["Brick_Terracotta"] = CreateStylizedMat("Brick_Terracotta", lit, new Color(0.71f, 0.41f, 0.28f), 0f, 0.22f),
+            ["Brick_WeatheredClay"] = CreateStylizedMat("Brick_WeatheredClay", lit, new Color(0.62f, 0.49f, 0.39f), 0f, 0.18f),
+            ["Brick_SunbakedOchre"] = CreateStylizedMat("Brick_SunbakedOchre", lit, new Color(0.83f, 0.71f, 0.55f), 0f, 0.24f)
         };
 
         return mats;
+    }
+
+    private static Material CreateStylizedMat(string name, Shader shader, Color baseColor, float metallic, float smoothness)
+    {
+        string path = $"{StylizedMaterialsDir}/{name}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(shader);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else
+        {
+            mat.shader = shader;
+        }
+
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+        if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    private static Material CreateStylizedShieldMat(Shader shieldShader)
+    {
+        string path = $"{StylizedMaterialsDir}/EnemyEnergyShield.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(shieldShader);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else
+        {
+            mat.shader = shieldShader;
+        }
+
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.14f, 0.83f, 1.0f, 1.0f));
+        if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", new Color(0.55f, 0.95f, 1.0f, 1.0f));
+        if (mat.HasProperty("_HitColor")) mat.SetColor("_HitColor", new Color(0.88f, 1.0f, 1.0f, 1.0f));
+        if (mat.HasProperty("_FresnelPower")) mat.SetFloat("_FresnelPower", 2.6f);
+        if (mat.HasProperty("_FresnelIntensity")) mat.SetFloat("_FresnelIntensity", 1.65f);
+        if (mat.HasProperty("_CenterAlpha")) mat.SetFloat("_CenterAlpha", 0.05f);
+        if (mat.HasProperty("_GridScale")) mat.SetFloat("_GridScale", 14.0f);
+        if (mat.HasProperty("_GridLineWidth")) mat.SetFloat("_GridLineWidth", 0.08f);
+        if (mat.HasProperty("_GridIntensity")) mat.SetFloat("_GridIntensity", 0.42f);
+        if (mat.HasProperty("_ScanSpeed")) mat.SetFloat("_ScanSpeed", 1.4f);
+        if (mat.HasProperty("_ScanFrequency")) mat.SetFloat("_ScanFrequency", 18.0f);
+        if (mat.HasProperty("_ScanIntensity")) mat.SetFloat("_ScanIntensity", 0.22f);
+        EditorUtility.SetDirty(mat);
+        return mat;
     }
 
     private static Material CreateMat(string name, Shader shader, Color baseColor, float metallic = 0f, float smoothness = 0.4f, Color? emission = null)
@@ -425,6 +601,20 @@ public static class CrosshairClashBuilder
             mat.SetColor("_EmissionColor", emission.Value);
         }
 
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    private static Material CreateTransparentMat(string name, Shader shader, Color baseColor, Color emission)
+    {
+        Material mat = CreateMat(name, shader, baseColor, 0f, 0f, emission);
+        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+        if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.renderQueue = (int)RenderQueue.Transparent;
         EditorUtility.SetDirty(mat);
         return mat;
     }
@@ -640,6 +830,32 @@ public static class CrosshairClashBuilder
 
         target.hitColliders = new Collider[] { bodyCol, headCol };
 
+        // Fitted Stylized Energy Shield Capsule (active on Difficulty 3 & 4)
+        GameObject shieldObj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        shieldObj.name = "ShieldBarrier";
+        CapsuleCollider shieldCol = shieldObj.GetComponent<CapsuleCollider>();
+        shieldObj.transform.SetParent(visualRoot.transform, false);
+        shieldObj.transform.localPosition = new Vector3(0f, 1.08f, 0f);
+        shieldObj.transform.localScale = new Vector3(0.94f, 0.96f, 0.72f);
+
+        Renderer shieldRenderer = shieldObj.GetComponent<Renderer>();
+        shieldRenderer.sharedMaterial = mats["EnemyShield"];
+        shieldRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        shieldRenderer.receiveShadows = false;
+
+        TargetHitbox shieldHb = shieldObj.AddComponent<TargetHitbox>();
+        shieldHb.ownerTarget = target;
+        shieldHb.isHead = false;
+        shieldHb.isShield = true;
+
+        EnemyShieldVisual shieldVis = shieldObj.AddComponent<EnemyShieldVisual>();
+        shieldVis.shieldRenderer = shieldRenderer;
+        shieldVis.shieldCollider = shieldCol;
+
+        shieldObj.SetActive(false);
+        target.shieldVisual = shieldObj;
+        target.shieldController = shieldVis;
+
         // World-Space Mini Health Bar (visible after 1 body shot)
         GameObject hpCanvasObj = new GameObject("WorldHealthBar");
         hpCanvasObj.transform.SetParent(root.transform, false);
@@ -809,6 +1025,7 @@ public static class CrosshairClashBuilder
 
         // 5B. Map upgrades (perimeter enclosure, tactical cover, widened bridges, ladder triggers)
         SetupMapUpgrades();
+        SetupWallBricks(mats);
 
         // 5C. Remove old single PracticeTarget if present
         GameObject oldTarget = GameObject.Find("PracticeTarget");
@@ -816,7 +1033,7 @@ public static class CrosshairClashBuilder
             UnityEngine.Object.DestroyImmediate(oldTarget);
 
         // 5D. Player, Head-Level Camera, Player Model, Weapon Rig, Minimap Camera
-        SetupPlayerAndWeapon(mats, horizontalBulletPrefab, out PlayerController playerCtrl, out MouseLook mouseLook,
+        SetupPlayerAndWeapon(audioClips, mats, horizontalBulletPrefab, out PlayerController playerCtrl, out MouseLook mouseLook,
             out PlayerHealth playerHealth, out WeaponController weaponCtrl, out Transform spawnPoint);
 
         // 5E. Spawn Points, 6 Multi-Tier Enemy Targets, 5 Ammo Pickups
@@ -829,6 +1046,9 @@ public static class CrosshairClashBuilder
         // 5G. Managers (GameManager, TimerManager, AudioManager)
         SetupManagers(audioClips, uiManager, playerCtrl, mouseLook, weaponCtrl, playerHealth,
             spawnPoint, spawnPoints, activeTargets, pickups);
+
+        // 5H. Modular Stylized-3D Visuals Rig (Lighting, Post-Processing, Height Plaster Variation)
+        SetupVisualsRig();
 
         // Save into Assets/Scenes/ShootingGame.unity
         EditorSceneManager.SaveScene(scene, TargetScenePath);
@@ -858,16 +1078,58 @@ public static class CrosshairClashBuilder
             primaryDir.type = LightType.Directional;
         }
 
-        primaryDir.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
-        primaryDir.color = new Color(1f, 0.93f, 0.8f);
-        primaryDir.intensity = 1.35f;
+        primaryDir.transform.rotation = Quaternion.Euler(44f, -36f, 0f);
+        primaryDir.color = new Color(1f, 0.90f, 0.72f);
+        primaryDir.intensity = 1.45f;
         primaryDir.shadows = LightShadows.Soft;
+
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.58f, 0.72f, 0.88f);
+        RenderSettings.ambientEquatorColor = new Color(0.38f, 0.48f, 0.62f);
+        RenderSettings.ambientGroundColor = new Color(0.24f, 0.29f, 0.37f);
 
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = new Color(0.84f, 0.77f, 0.65f);
-        RenderSettings.fogStartDistance = 26f;
-        RenderSettings.fogEndDistance = 95f;
+        RenderSettings.fogColor = new Color(0.84f, 0.76f, 0.64f);
+        RenderSettings.fogStartDistance = 28f;
+        RenderSettings.fogEndDistance = 105f;
+    }
+
+    private static void SetupVisualsRig()
+    {
+        GameObject oldRig = GameObject.Find("VisualsRig");
+        if (oldRig != null)
+            UnityEngine.Object.DestroyImmediate(oldRig);
+
+        GameObject rig = new GameObject("VisualsRig");
+
+        Light sunLight = null;
+        foreach (Light l in UnityEngine.Object.FindObjectsByType<Light>())
+        {
+            if (l.type == LightType.Directional && l.enabled)
+            {
+                sunLight = l;
+                break;
+            }
+        }
+
+        StylizedLightingRig lightingRig = rig.AddComponent<StylizedLightingRig>();
+        lightingRig.sunLight = sunLight;
+
+        Camera mainCam = Camera.main;
+        if (mainCam != null)
+        {
+            UniversalAdditionalCameraData camData = mainCam.GetComponent<UniversalAdditionalCameraData>();
+            if (camData != null)
+                camData.renderPostProcessing = true;
+        }
+
+        StylizedPostProcessController ppCtrl = rig.AddComponent<StylizedPostProcessController>();
+        ppCtrl.targetCamera = mainCam;
+
+        GameObject env = GameObject.Find("Environment");
+        HeightBasedPlasterVariation plasterVar = rig.AddComponent<HeightBasedPlasterVariation>();
+        plasterVar.environmentRoot = env != null ? env.transform : null;
     }
 
     private static void SetupMapUpgrades()
@@ -985,7 +1247,169 @@ public static class CrosshairClashBuilder
         return inst;
     }
 
+    private static void SetupWallBricks(Dictionary<string, Material> mats)
+    {
+        GameObject env = GameObject.Find("Environment");
+        if (env == null) return;
+
+        Transform oldBricks = env.transform.Find("Environment_WallBricks");
+        if (oldBricks != null)
+            UnityEngine.Object.DestroyImmediate(oldBricks.gameObject);
+
+        Material[] brickMats =
+        {
+            mats["Brick_WarmSandstone"],
+            mats["Brick_Terracotta"],
+            mats["Brick_WeatheredClay"],
+            mats["Brick_SunbakedOchre"]
+        };
+
+        // Randomize stylized brick materials across pre-existing Brick_01 clusters in the scene
+        int existingIdx = 0;
+        foreach (MeshRenderer mr in env.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (mr == null || !mr.name.Contains("Brick")) continue;
+            mr.sharedMaterial = brickMats[existingIdx % brickMats.Length];
+            existingIdx++;
+        }
+
+        GameObject brickPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/- Map/Prefabs/Brick_01.prefab");
+        if (brickPrefab == null) return;
+
+        GameObject brickParent = new GameObject("Environment_WallBricks");
+        brickParent.transform.SetParent(env.transform, false);
+
+        Physics.SyncTransforms();
+
+        // Determine Brick_01's longest horizontal axis so each brick lies flush along the wall tangent
+        bool brickLongAlongX = true;
+        MeshFilter prefabMf = brickPrefab.GetComponentInChildren<MeshFilter>();
+        if (prefabMf != null && prefabMf.sharedMesh != null)
+        {
+            Vector3 mSize = prefabMf.sharedMesh.bounds.size;
+            brickLongAlongX = mSize.x >= mSize.z;
+        }
+
+        List<MeshRenderer> wallRenderers = new List<MeshRenderer>();
+        foreach (MeshRenderer mr in env.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (mr == null || !mr.enabled) continue;
+            string n = mr.name;
+            if (n.Contains("Brick")) continue;
+            if (n.Contains("Wall_0") || n.Contains("Building_0") || n.Contains("WallPart_") || n.Contains("Perimeter_"))
+            {
+                if (mr.bounds.size.y >= 1.8f && (mr.bounds.size.x >= 0.8f || mr.bounds.size.z >= 0.8f))
+                    wallRenderers.Add(mr);
+            }
+        }
+
+        System.Random rng = new System.Random(5151);
+        Vector3[] cardinals = { Vector3.forward, Vector3.back, Vector3.right, Vector3.left };
+        int spawnedCount = 0;
+        const int maxSpawnedBricks = 145;
+
+        foreach (MeshRenderer wall in wallRenderers)
+        {
+            if (spawnedCount >= maxSpawnedBricks) break;
+            Bounds b = wall.bounds;
+            float wallHeight = Mathf.Max(1.8f, b.size.y);
+
+            float[] yNorms = { 0.14f, 0.48f, 0.82f };
+            float[] uFactors = { 0.15f, 0.50f, 0.85f };
+
+            foreach (Vector3 outward in cardinals)
+            {
+                if (spawnedCount >= maxSpawnedBricks) break;
+
+                Vector3 tangent = Vector3.Cross(Vector3.up, outward).normalized;
+                float faceDist = Mathf.Abs(Vector3.Dot(b.extents, outward));
+                float tangentSpan = Mathf.Abs(Vector3.Dot(b.size, tangent));
+                if (tangentSpan < 1.4f) continue;
+
+                foreach (float yN in yNorms)
+                {
+                    if (spawnedCount >= maxSpawnedBricks) break;
+                    foreach (float u in uFactors)
+                    {
+                        if (spawnedCount >= maxSpawnedBricks) break;
+                        if (rng.NextDouble() > 0.36) continue;
+
+                        float yJitter = (float)(rng.NextDouble() * 0.44 - 0.22);
+                        float y = Mathf.Clamp(b.min.y + wallHeight * yN + yJitter, b.min.y + 0.35f, b.max.y - 0.48f);
+
+                        float hJitter = (float)(rng.NextDouble() * 0.70 - 0.35);
+                        float tOffset = (u - 0.5f) * (tangentSpan - 1.10f) + hJitter;
+                        Vector3 probeStart = new Vector3(b.center.x, y, b.center.z)
+                                           + outward * (faceDist + 0.24f)
+                                           + tangent * tOffset;
+
+                        // Confirm solid masonry exists directly behind probe so windows/doorways stay clear
+                        if (!Physics.Raycast(probeStart, -outward, out RaycastHit hit, 0.58f, ~0, QueryTriggerInteraction.Ignore))
+                            continue;
+
+                        string hitName = hit.collider.name;
+                        if (!hitName.Contains("Wall") && !hitName.Contains("Building") && !hitName.Contains("Perimeter"))
+                            continue;
+
+                        Vector3 baseTang = Vector3.Cross(Vector3.up, hit.normal).normalized;
+                        Quaternion baseRot = brickLongAlongX
+                            ? Quaternion.LookRotation(hit.normal, Vector3.up)
+                            : Quaternion.LookRotation(baseTang, Vector3.up);
+
+                        int clusterSize = 1 + rng.Next(0, 3);
+                        Vector2[] pattern =
+                        {
+                            new Vector2( 0.00f, 0.00f),
+                            new Vector2( 0.41f, 0.01f),
+                            new Vector2(-0.19f, 0.22f)
+                        };
+
+                        for (int k = 0; k < clusterSize && spawnedCount < maxSpawnedBricks; k++)
+                        {
+                            Vector2 p = pattern[k];
+                            Vector3 brickAnchor = hit.point + baseTang * p.x + Vector3.up * p.y;
+                            Vector3 brickProbe = brickAnchor + hit.normal * 0.22f;
+
+                            // Per-brick raycast check prevents overhanging corners or window frames
+                            if (!Physics.Raycast(brickProbe, -hit.normal, out RaycastHit brickHit, 0.45f, ~0, QueryTriggerInteraction.Ignore))
+                                continue;
+                            if (brickHit.collider != hit.collider)
+                                continue;
+
+                            // Recess center slightly inside wall with compressed Z depth so ~1cm peeks flush
+                            Vector3 spawnPos = brickHit.point - brickHit.normal * 0.010f;
+
+                            GameObject brickObj = (GameObject)PrefabUtility.InstantiatePrefab(brickPrefab);
+                            brickObj.name = $"WallBrick_{spawnedCount + 1:000}";
+                            brickObj.transform.SetParent(brickParent.transform, false);
+                            brickObj.transform.position = spawnPos;
+                            brickObj.transform.rotation = baseRot * Quaternion.Euler(0f, 0f, (float)(rng.NextDouble() * 3.0 - 1.5));
+
+                            float s = 0.88f + (float)rng.NextDouble() * 0.22f;
+                            brickObj.transform.localScale = brickLongAlongX
+                                ? new Vector3(s, s * 0.90f, s * 0.20f)
+                                : new Vector3(s * 0.20f, s * 0.90f, s);
+
+                            foreach (Collider c in brickObj.GetComponentsInChildren<Collider>(true))
+                                UnityEngine.Object.DestroyImmediate(c);
+
+                            Material chosenMat = brickMats[rng.Next(0, brickMats.Length)];
+                            foreach (MeshRenderer mr in brickObj.GetComponentsInChildren<MeshRenderer>(true))
+                            {
+                                mr.sharedMaterial = chosenMat;
+                                mr.shadowCastingMode = ShadowCastingMode.Off;
+                            }
+
+                            spawnedCount++;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static void SetupPlayerAndWeapon(
+        Dictionary<string, AudioClip> audioClips,
         Dictionary<string, Material> mats,
         GameObject horizontalBulletPrefab,
         out PlayerController playerCtrl,
@@ -1053,6 +1477,16 @@ public static class CrosshairClashBuilder
         mouseLook = player.GetComponent<MouseLook>() ?? player.AddComponent<MouseLook>();
         playerHealth = player.GetComponent<PlayerHealth>() ?? player.AddComponent<PlayerHealth>();
 
+        PlayerFootstepAudio footsteps = player.GetComponent<PlayerFootstepAudio>() ?? player.AddComponent<PlayerFootstepAudio>();
+        footsteps.playerController = playerCtrl;
+        footsteps.characterController = cc;
+        footsteps.footstepClips = new[]
+        {
+            audioClips["footstep_01"],
+            audioClips["footstep_02"],
+            audioClips["footstep_03"]
+        };
+
         playerCtrl.playerHealth = playerHealth;
         playerCtrl.characterAnimator = characterAnimator;
         mouseLook.playerBody = player.transform;
@@ -1105,6 +1539,9 @@ public static class CrosshairClashBuilder
             mr.sharedMaterial = akMat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
         }
+
+        WeaponMaterialPolish weaponPolish = animRoot.AddComponent<WeaponMaterialPolish>();
+        weaponPolish.targetRenderers = ak47.GetComponentsInChildren<MeshRenderer>(true);
 
         // Hide loose static bullet mesh inside FBX
         Transform looseBulletT = FindChildRecursive(ak47.transform, "AK47_Bullet");
@@ -1792,6 +2229,12 @@ public static class CrosshairClashBuilder
             new Vector2(0f, 42f), new Vector2(260f, 36f));
         ui.scorePopupText.gameObject.SetActive(false);
 
+        CreateTMPText("ShortcutHintText", canvasObj.transform, font,
+            "[ESC / P] PAUSE    [G] DIFFICULTY    [O] SETTINGS", 16, FontStyles.Bold,
+            new Color(0.86f, 0.89f, 0.94f, 0.72f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 22f), new Vector2(640f, 28f));
+
         // 7. Pause Panel
         GameObject pausePanel = CreatePanel("PausePanel", canvasObj.transform,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
@@ -1800,7 +2243,7 @@ public static class CrosshairClashBuilder
 
         GameObject pauseBox = CreatePanel("PauseCard", pausePanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(420f, 396f), new Color(0.08f, 0.1f, 0.14f, 0.96f));
+            Vector2.zero, new Vector2(420f, 460f), new Color(0.08f, 0.1f, 0.14f, 0.96f));
         ui.pauseCard = pauseBox;
 
         CreateTMPText("PauseTitle", pauseBox.transform, font, "PAUSED", 38, FontStyles.Bold,
@@ -1809,13 +2252,15 @@ public static class CrosshairClashBuilder
             new Vector2(0f, -24f), new Vector2(360f, 50f));
 
         ui.resumeButton = CreateUIButton("ResumeButton", pauseBox.transform, font, "RESUME",
-            new Vector2(0f, 74f), new Vector2(260f, 50f), new Color(0.2f, 0.68f, 0.38f));
-        ui.pauseSettingsButton = CreateUIButton("PauseSettingsButton", pauseBox.transform, font, "SETTINGS",
-            new Vector2(0f, 10f), new Vector2(260f, 50f), new Color(0.32f, 0.42f, 0.56f));
+            new Vector2(0f, 110f), new Vector2(260f, 48f), new Color(0.2f, 0.68f, 0.38f));
+        ui.pauseDifficultyButton = CreateUIButton("PauseDifficultyButton", pauseBox.transform, font, "DIFFICULTY [G]",
+            new Vector2(0f, 48f), new Vector2(260f, 48f), new Color(0.56f, 0.40f, 0.18f));
+        ui.pauseSettingsButton = CreateUIButton("PauseSettingsButton", pauseBox.transform, font, "SETTINGS [O]",
+            new Vector2(0f, -14f), new Vector2(260f, 48f), new Color(0.32f, 0.42f, 0.56f));
         ui.pauseRestartButton = CreateUIButton("PauseRestartButton", pauseBox.transform, font, "RESTART ROUND",
-            new Vector2(0f, -54f), new Vector2(260f, 50f), new Color(0.24f, 0.34f, 0.48f));
+            new Vector2(0f, -76f), new Vector2(260f, 48f), new Color(0.24f, 0.34f, 0.48f));
         ui.pauseMainMenuButton = CreateUIButton("PauseMainMenuButton", pauseBox.transform, font, "MAIN MENU",
-            new Vector2(0f, -118f), new Vector2(260f, 50f), new Color(0.42f, 0.24f, 0.22f));
+            new Vector2(0f, -138f), new Vector2(260f, 48f), new Color(0.42f, 0.24f, 0.22f));
 
         // 7b. In-Game Settings Panel inside PausePanel
         GameObject inGameSettings = CreatePanel("InGameSettingsPanel", pausePanel.transform,
@@ -1843,6 +2288,48 @@ public static class CrosshairClashBuilder
 
         inGameSettings.SetActive(false);
         ui.inGameSettingsPanel = inGameSettings;
+
+        // 7c. In-Game Difficulty & Match Rules Panel inside PausePanel
+        GameObject inGameDiff = CreatePanel("InGameDifficultyPanel", pausePanel.transform,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(680f, 560f), new Color(0.08f, 0.1f, 0.14f, 0.97f));
+
+        CreateTMPText("InGameDiffTitle", inGameDiff.transform, font, "DIFFICULTY & MATCH RULES", 34, FontStyles.Bold,
+            new Color(0.96f, 0.84f, 0.56f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -20f), new Vector2(600f, 44f));
+
+        ui.diffCycleButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "DIFFICULTY", "LEVEL 2", -86f,
+            new Color(0.56f, 0.38f, 0.18f), out ui.diffValueText);
+
+        ui.diffDescText = CreateTMPText("DifficultyDescText", inGameDiff.transform, font,
+            GameSettings.GetDifficultyDescription(GameSettings.DefaultDifficulty), 16, FontStyles.Italic,
+            new Color(0.62f, 0.88f, 0.98f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, -126f), new Vector2(620f, 26f));
+
+        ui.ammoModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "AMMO MODE", "LIMITED", -170f,
+            new Color(0.24f, 0.36f, 0.52f), out ui.ammoModeValueText);
+        ui.lifeModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "LIFE MODE", "LIMITED", -224f,
+            new Color(0.24f, 0.36f, 0.52f), out ui.lifeModeValueText);
+        ui.timeModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "TIME MODE", "TIMED", -278f,
+            new Color(0.24f, 0.36f, 0.52f), out ui.timeModeValueText);
+        ui.enemyQuotaButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "TARGET QUOTA", "10 ENEMIES", -332f,
+            new Color(0.34f, 0.44f, 0.24f), out ui.enemyQuotaValueText);
+
+        ui.computedTimerPreviewText = CreateTMPText("ComputedTimerPreview", inGameDiff.transform, font,
+            "ROUND TIMER: 30s (10 TARGETS)", 19, FontStyles.Bold,
+            new Color(1f, 0.82f, 0.32f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, -382f), new Vector2(600f, 30f));
+
+        ui.difficultyApplyRestartButton = CreateUIButton("DiffApplyRestartButton", inGameDiff.transform, font, "APPLY & RESTART",
+            new Vector2(-135f, -214f), new Vector2(240f, 50f), new Color(0.20f, 0.64f, 0.36f));
+        ui.difficultyBackButton = CreateUIButton("DiffBackButton", inGameDiff.transform, font, "BACK",
+            new Vector2(135f, -214f), new Vector2(240f, 50f), new Color(0.32f, 0.40f, 0.52f));
+
+        inGameDiff.SetActive(false);
+        ui.inGameDifficultyPanel = inGameDiff;
 
         pausePanel.SetActive(false);
         ui.pausePanel = pausePanel;
@@ -1982,6 +2469,46 @@ public static class CrosshairClashBuilder
         return btn;
     }
 
+    private static Button CreateDifficultyOptionRow(
+        Transform parent,
+        TMP_FontAsset font,
+        string label,
+        string initialValue,
+        float yFromTop,
+        Color btnColor,
+        out TextMeshProUGUI valueText)
+    {
+        GameObject row = CreateUIObject(label + "_DiffRow", parent);
+        RectTransform rowRt = row.GetComponent<RectTransform>();
+        rowRt.anchorMin = new Vector2(0.5f, 1f);
+        rowRt.anchorMax = new Vector2(0.5f, 1f);
+        rowRt.pivot = new Vector2(0.5f, 0.5f);
+        rowRt.anchoredPosition = new Vector2(0f, yFromTop);
+        rowRt.sizeDelta = new Vector2(560f, 46f);
+
+        CreateTMPText("Label", row.transform, font, label, 21, FontStyles.Bold,
+            new Color(0.88f, 0.90f, 0.95f), TextAlignmentOptions.Left,
+            new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            Vector2.zero, new Vector2(240f, 40f));
+
+        GameObject btnObj = CreatePanel("OptionButton", row.transform,
+            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            Vector2.zero, new Vector2(260f, 42f), btnColor);
+
+        Button btn = btnObj.AddComponent<Button>();
+        ColorBlock cb = btn.colors;
+        cb.highlightedColor = Color.Lerp(btnColor, Color.white, 0.22f);
+        cb.pressedColor = Color.Lerp(btnColor, Color.black, 0.22f);
+        btn.colors = cb;
+        btnObj.AddComponent<UIButtonSfx>();
+
+        valueText = CreateTMPText("ValueLabel", btnObj.transform, font, initialValue, 20, FontStyles.Bold,
+            Color.white, TextAlignmentOptions.Center,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+        return btn;
+    }
+
     private static void StretchFull(RectTransform rt, float inset = 0f)
     {
         rt.anchorMin = Vector2.zero;
@@ -2035,11 +2562,13 @@ public static class CrosshairClashBuilder
         };
         am.enemyShotClip = am.enemyShotClips[0];
         am.enemySpawnClip = audioClips["enemy_spawn"];
+        am.shieldBreakClip = audioClips["shield_break"];
         am.bodyHitClip = audioClips["body_hit"];
         am.headshotClip = audioClips["headshot"];
         am.targetEliminatedClip = audioClips["target_eliminated"];
         am.playerHurtClip = audioClips["player_hurt"];
         am.fallDamageClip = audioClips["fall_damage"];
+        am.countdown10sClip = audioClips["countdown_10s"];
         am.countdownTickClip = audioClips["countdown_tick"];
         am.victoryClip = audioClips["victory"];
         am.defeatClip = audioClips["defeat"];
@@ -2566,6 +3095,16 @@ public static class CrosshairClashBuilder
             akRenderer.sharedMaterial.GetTexture("_BaseMap") == null)
             throw new Exception("[Validation] AK47_Body material or texture missing!");
 
+        WeaponMaterialPolish wp = UnityEngine.Object.FindAnyObjectByType<WeaponMaterialPolish>();
+        if (wp == null || wp.targetRenderers == null || wp.targetRenderers.Length == 0)
+            throw new Exception("[Validation] WeaponMaterialPolish missing on weapon hierarchy!");
+
+        GameObject visualsRig = GameObject.Find("VisualsRig");
+        if (visualsRig == null || visualsRig.GetComponent<StylizedLightingRig>() == null ||
+            visualsRig.GetComponent<StylizedPostProcessController>() == null ||
+            visualsRig.GetComponent<HeightBasedPlasterVariation>() == null)
+            throw new Exception("[Validation] VisualsRig or stylized visual components missing in ShootingGame scene!");
+
         GameObject fpsArms = GameObject.Find("FPSArms");
         GameObject fpsLeft = GameObject.Find("FPS_LeftArm");
         GameObject fpsRight = GameObject.Find("FPS_RightArm");
@@ -2591,7 +3130,11 @@ public static class CrosshairClashBuilder
             ui.ammoCurrentText == null || ui.ammoReserveText == null || ui.resultsPanel == null ||
             ui.playAgainButton == null || ui.resultsMainMenuButton == null ||
             ui.pauseMainMenuButton == null || ui.pauseCard == null ||
-            ui.pauseSettingsButton == null || ui.inGameSettingsPanel == null ||
+            ui.pauseDifficultyButton == null || ui.pauseSettingsButton == null ||
+            ui.inGameSettingsPanel == null || ui.inGameDifficultyPanel == null ||
+            ui.diffCycleButton == null || ui.ammoModeButton == null ||
+            ui.lifeModeButton == null || ui.timeModeButton == null ||
+            ui.enemyQuotaButton == null || ui.computedTimerPreviewText == null ||
             ui.inGameMainVolumeSlider == null || ui.inGameSoundVolumeSlider == null ||
             ui.inGameSfxVolumeSlider == null || ui.inGameSensitivitySlider == null ||
             ui.hitMarkerGroup == null)
@@ -2602,9 +3145,30 @@ public static class CrosshairClashBuilder
             am.reloadMagOutClip == null || am.reloadMagDrawClip == null ||
             am.reloadMagInClip == null || am.reloadChargeClip == null ||
             am.enemyShotClips == null || am.enemyShotClips.Length < 3 ||
-            am.enemySpawnClip == null || am.uiHoverClip == null || am.uiClickClip == null ||
-            am.headshotClip == null || am.victoryClip == null)
+            am.enemySpawnClip == null || am.shieldBreakClip == null ||
+            am.countdown10sClip == null || am.uiHoverClip == null || am.uiClickClip == null ||
+            am.headshotClip == null || am.victoryClip == null || am.defeatClip == null)
             throw new Exception("[Validation] AudioManager missing FreeWeaponSFX_v1.1 or generated audio clips!");
+
+        GameObject enemyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsDir}/TacticalEnemyTarget.prefab");
+        Target enemyTargetComp = enemyPrefab != null ? enemyPrefab.GetComponent<Target>() : null;
+        if (enemyTargetComp == null || enemyTargetComp.shieldVisual == null || enemyTargetComp.shieldController == null)
+            throw new Exception("[Validation] TacticalEnemyTarget.prefab missing shieldVisual or EnemyShieldVisual!");
+
+        Renderer shieldPrefabRend = enemyTargetComp.shieldVisual.GetComponent<Renderer>();
+        TargetHitbox shieldPrefabHb = enemyTargetComp.shieldVisual.GetComponent<TargetHitbox>();
+        if (shieldPrefabRend == null || shieldPrefabRend.sharedMaterial == null ||
+            shieldPrefabRend.sharedMaterial.shader.name != "Custom/StylizedEnemyShield" ||
+            shieldPrefabHb == null || !shieldPrefabHb.isShield)
+            throw new Exception("[Validation] Enemy shield missing Custom/StylizedEnemyShield shader or shield TargetHitbox!");
+
+        PlayerFootstepAudio playerFootsteps = gm.playerController.GetComponent<PlayerFootstepAudio>();
+        if (playerFootsteps == null || playerFootsteps.footstepClips == null || playerFootsteps.footstepClips.Length < 3)
+            throw new Exception("[Validation] PlayerFootstepAudio missing or fewer than 3 footstep clips wired!");
+
+        GameObject wallBricksRoot = GameObject.Find("Environment_WallBricks");
+        if (wallBricksRoot == null || wallBricksRoot.transform.childCount < 12)
+            throw new Exception("[Validation] Environment_WallBricks missing or has too few decorative brick clusters!");
 
         // 6. Build Settings check
         if (EditorBuildSettings.scenes.Length < 2 || !EditorBuildSettings.scenes[0].enabled ||

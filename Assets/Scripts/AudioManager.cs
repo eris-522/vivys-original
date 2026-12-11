@@ -29,6 +29,7 @@ public class AudioManager : MonoBehaviour
     public AudioClip enemyShotClip;
     public AudioClip[] enemyShotClips;
     public AudioClip enemySpawnClip;
+    public AudioClip shieldBreakClip;
 
     [Header("Player & Pickup SFX")]
     public AudioClip playerHurtClip;
@@ -36,6 +37,7 @@ public class AudioManager : MonoBehaviour
     public AudioClip ammoPickupClip;
 
     [Header("Round & UI SFX")]
+    public AudioClip countdown10sClip;
     public AudioClip countdownTickClip;
     public AudioClip victoryClip;
     public AudioClip defeatClip;
@@ -82,10 +84,10 @@ public class AudioManager : MonoBehaviour
         sfxSource.PlayOneShot(clip, volume * GameSettings.SfxVolume);
     }
 
-    private void PlayUi(AudioClip clip, float volume = 1f)
+    private void PlayUi(AudioClip clip, float volume = 1f, float pitch = 1f)
     {
         if (clip == null || uiSource == null) return;
-        uiSource.pitch = 1f;
+        uiSource.pitch = pitch;
         uiSource.PlayOneShot(clip, volume * GameSettings.SfxVolume);
     }
 
@@ -151,9 +153,18 @@ public class AudioManager : MonoBehaviour
     public void PlayPlayerHurt() => PlayUi(playerHurtClip, 0.85f);
     public void PlayFallDamage() => PlayUi(fallDamageClip, 0.9f);
     public void PlayAmmoPickup() => PlayUi(ammoPickupClip, 0.85f);
-    public void PlayCountdownTick() => PlayUi(countdownTickClip, 0.7f);
-    public void PlayVictory() => PlayUi(victoryClip, 0.95f);
-    public void PlayDefeat() => PlayUi(defeatClip, 0.9f);
+    public void PlayShieldBreak() => PlaySfx(shieldBreakClip, 0.88f, 0.95f, 1.05f);
+    public void PlayCountdown10s() => PlayUi(countdown10sClip != null ? countdown10sClip : countdownTickClip, 0.92f, 1f);
+    public void PlayCountdownTick() => PlayCountdownTick(5);
+
+    public void PlayCountdownTick(int secondsLeft)
+    {
+        float pitch = Mathf.Lerp(1.28f, 0.95f, Mathf.Clamp01((secondsLeft - 1) / 8f));
+        PlayUi(countdownTickClip, 0.82f, pitch);
+    }
+
+    public void PlayVictory() => PlayUi(victoryClip, 1.0f);
+    public void PlayDefeat() => PlayUi(defeatClip, 1.0f);
     public void PlayUiHover() => PlayUi(uiHoverClip, 0.55f);
     public void PlayUiClick() => PlayUi(uiClickClip, 0.85f);
     public void PlayUiClip(AudioClip clip, float volume = 0.8f) => PlayUi(clip, volume);

@@ -12,9 +12,24 @@ public class PlayerHealth : MonoBehaviour
 
     public float CurrentHealth => currentHealth;
 
+    void OnEnable()
+    {
+        GameSettings.OnSettingsChanged += RefreshHealthHud;
+    }
+
+    void OnDisable()
+    {
+        GameSettings.OnSettingsChanged -= RefreshHealthHud;
+    }
+
     void Start()
     {
         ResetHealth();
+    }
+
+    public void RefreshHealthHud()
+    {
+        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth, GameSettings.InfiniteLife);
     }
 
     /// <summary>
@@ -24,7 +39,7 @@ public class PlayerHealth : MonoBehaviour
     {
         currentHealth = maxHealth;
         isDead = false;
-        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth);
+        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth, GameSettings.InfiniteLife);
     }
 
     /// <summary>
@@ -32,11 +47,12 @@ public class PlayerHealth : MonoBehaviour
     /// </summary>
     public void TakeDamage(float damageAmount, bool isFallDamage = false)
     {
+        if (GameSettings.InfiniteLife) return;
         if (isDead || damageAmount <= 0f) return;
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
 
         currentHealth = Mathf.Clamp(currentHealth - damageAmount, 0f, maxHealth);
-        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth);
+        UIManager.Instance?.UpdateHealth(currentHealth, maxHealth, GameSettings.InfiniteLife);
         UIManager.Instance?.TriggerDamageFlash(isFallDamage ? 0.65f : 0.5f);
 
         if (isFallDamage)

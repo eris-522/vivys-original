@@ -1,18 +1,19 @@
 using UnityEngine;
 
 /// <summary>
-/// Hitbox collider marker distinguishing 1-shot head hits from 2-shot body hits on a Target.
+/// Hitbox collider marker distinguishing headshots, bodyshots, and active shield impacts on a Target.
 /// </summary>
 public class TargetHitbox : MonoBehaviour
 {
     public Target ownerTarget;
     public bool isHead;
+    public bool isShield;
 
     public void RegisterHit(Vector3 hitPoint, Vector3 hitNormal)
     {
         if (ownerTarget != null)
         {
-            ownerTarget.TakeHit(isHead, hitPoint, hitNormal);
+            ownerTarget.TakeHit(isHead && !isShield, hitPoint, hitNormal);
         }
     }
 }

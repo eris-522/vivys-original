@@ -75,9 +75,24 @@ public class WeaponController : MonoBehaviour
         CacheRestTransforms();
     }
 
+    void OnEnable()
+    {
+        GameSettings.OnSettingsChanged += HandleSettingsChanged;
+    }
+
+    void OnDisable()
+    {
+        GameSettings.OnSettingsChanged -= HandleSettingsChanged;
+    }
+
     void Start()
     {
         ResetWeapon();
+    }
+
+    private void HandleSettingsChanged()
+    {
+        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, isReloading, GameSettings.InfiniteAmmo);
     }
 
     private void CacheRestTransforms()
@@ -117,7 +132,7 @@ public class WeaponController : MonoBehaviour
 
         if (Keyboard.current == null || Mouse.current == null) return;
 
-        if (Keyboard.current.rKey.wasPressedThisFrame && currentAmmo < magazineSize && reserveAmmo > 0)
+        if (Keyboard.current.rKey.wasPressedThisFrame && !GameSettings.InfiniteAmmo && currentAmmo < magazineSize && reserveAmmo > 0)
         {
             StartReload();
             return;
@@ -125,7 +140,7 @@ public class WeaponController : MonoBehaviour
 
         if (Mouse.current.leftButton.isPressed && Time.time >= nextTimeToFire)
         {
-            if (currentAmmo > 0)
+            if (GameSettings.InfiniteAmmo || currentAmmo > 0)
             {
                 nextTimeToFire = Time.time + fireRate;
                 FireRaycastShot();
@@ -138,7 +153,7 @@ public class WeaponController : MonoBehaviour
             {
                 emptyClickCooldown = 0.35f;
                 AudioManager.Instance?.PlayEmptyClick();
-                UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false);
+                UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false, GameSettings.InfiniteAmmo);
             }
         }
     }
@@ -211,7 +226,7 @@ public class WeaponController : MonoBehaviour
         }
 
         AudioManager.Instance?.PlayReloadMagOut();
-        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, true);
+        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, true, GameSettings.InfiniteAmmo);
         UIManager.Instance?.SetReloadProgress(0f, true);
     }
 
@@ -301,15 +316,16 @@ public class WeaponController : MonoBehaviour
             weaponAnimator.Play(idleStateName, 0, 0f);
 
         UIManager.Instance?.SetReloadProgress(0f, false);
-        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false);
+        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false, GameSettings.InfiniteAmmo);
     }
 
     private void FireRaycastShot()
     {
         if (fpsCamera == null) return;
 
-        currentAmmo--;
-        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false);
+        if (!GameSettings.InfiniteAmmo)
+            currentAmmo--;
+        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false, GameSettings.InfiniteAmmo);
         GameManager.Instance?.RegisterShotFired();
         AudioManager.Instance?.PlayGunshot();
 
@@ -458,7 +474,7 @@ public class WeaponController : MonoBehaviour
     {
         if (reserveAmmo >= maxReserveAmmo) return false;
         reserveAmmo = Mathf.Min(maxReserveAmmo, reserveAmmo + amount);
-        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, isReloading);
+        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, isReloading, GameSettings.InfiniteAmmo);
         return true;
     }
 
@@ -507,6 +523,6 @@ public class WeaponController : MonoBehaviour
             AudioManager.Instance?.PlayWeaponEquip();
 
         UIManager.Instance?.SetReloadProgress(0f, false);
-        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false);
+        UIManager.Instance?.UpdateAmmo(currentAmmo, reserveAmmo, false, GameSettings.InfiniteAmmo);
     }
 }

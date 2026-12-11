@@ -25,6 +25,15 @@ public class Target : MonoBehaviour
     public Renderer telegraphRenderer;
     public Light telegraphLight;
 
+    [Header("Difficulty, Shield & Death Fall")]
+    public GameObject shieldVisual;
+    public EnemyShieldVisual shieldController;
+    public float maxShield = 50f;
+    public float deathFallDuration = 0.65f;
+    public float deathCorpseHoldDuration = 0.45f;
+    public float strafeDistance = 1.65f;
+    public float strafeSpeed = 1.6f;
+
     [Header("Visuals & Hitboxes")]
     public Transform visualRoot;
     public Renderer[] flashRenderers;
@@ -37,11 +46,22 @@ public class Target : MonoBehaviour
     private static Transform[] sharedSpawnPoints;
 
     private float currentHealth;
+    private float currentShield;
+    private bool hasShieldEnabled;
+    private bool canMoveEnabled;
     private bool isEliminated;
+    private bool isDying;
+    private float deathElapsed;
+    private float deathRollDir;
     private int currentSlotIndex = -1;
     private float respawnTimer;
     private float hitFlashTimer;
     private float wobbleAngle;
+
+    private Vector3 spawnAnchorPosition;
+    private Vector3 strafeAxis = Vector3.right;
+    private float currentStrafeOffset;
+    private float strafeDir = 1f;
 
     private float nextFireTimer;
     private float telegraphTimer;
@@ -60,6 +80,8 @@ public class Target : MonoBehaviour
     void Awake()
     {
         CacheMaterialColors();
+        if (shieldController == null && shieldVisual != null)
+            shieldController = shieldVisual.GetComponent<EnemyShieldVisual>();
     }
 
     void Start()
@@ -98,6 +120,24 @@ public class Target : MonoBehaviour
 
         if (isEliminated)
         {
+            if (isDying)
+            {
+                deathElapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(deathElapsed / Mathf.Max(0.05f, deathFallDuration));
+                float fallT = t * t;
+                if (visualRoot != null)
+                {
+                    visualRoot.localRotation = Quaternion.Euler(-90f * fallT, 0f, deathRollDir * fallT);
+                    visualRoot.localPosition = new Vector3(0f, -0.06f * fallT, -0.12f * fallT);
+                }
+
+                if (deathElapsed >= deathFallDuration + deathCorpseHoldDuration)
+                {
+                    isDying = false;
+                    if (visualRoot != null) visualRoot.gameObject.SetActive(false);
+                }
+            }
+
             respawnTimer -= Time.deltaTime;
             if (respawnTimer <= 0f)
             {
@@ -107,6 +147,7 @@ public class Target : MonoBehaviour
         }
 
         UpdateHitFeedback();
+        UpdateStrafeMovement();
         FacePlayerHorizontally();
         UpdateWorldHealthBarRotation();
         UpdateReturnFire();
@@ -126,6 +167,36 @@ public class Target : MonoBehaviour
             wobbleAngle = Mathf.Lerp(wobbleAngle, 0f, 12f * Time.deltaTime);
             visualRoot.localRotation = Quaternion.Euler(-wobbleAngle, 0f, 0f);
         }
+    }
+
+    private void UpdateStrafeMovement()
+    {
+        if (!canMoveEnabled || isEliminated) return;
+
+        float step = strafeDir * strafeSpeed * Time.deltaTime;
+        float nextOffset = currentStrafeOffset + step;
+        if (Mathf.Abs(nextOffset) >= strafeDistance)
+        {
+            currentStrafeOffset = Mathf.Clamp(nextOffset, -strafeDistance, strafeDistance);
+            strafeDir = -Mathf.Sign(currentStrafeOffset);
+            return;
+        }
+
+        Vector3 moveDir = strafeAxis * Mathf.Sign(step);
+        Vector3 candidatePos = spawnAnchorPosition + strafeAxis * nextOffset;
+
+        // Reverse cleanly if encountering a wall or rooftop edge
+        bool wallAhead = Physics.Raycast(transform.position + Vector3.up * 1.0f, moveDir, 0.7f, ~0, QueryTriggerInteraction.Ignore);
+        bool groundAhead = Physics.Raycast(candidatePos + moveDir * 0.35f + Vector3.up * 0.5f, Vector3.down, 1.35f, ~0, QueryTriggerInteraction.Ignore);
+
+        if (wallAhead || !groundAhead)
+        {
+            strafeDir *= -1f;
+            return;
+        }
+
+        currentStrafeOffset = nextOffset;
+        transform.position = candidatePos;
     }
 
     private void FacePlayerHorizontally()
@@ -228,6 +299,42 @@ public class Target : MonoBehaviour
         if (isEliminated) return;
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
 
+        int diff = GameSettings.Difficulty;
+
+        // Difficulty 1: every hit is an instant 1-shot elimination
+        if (diff == 1)
+        {
+            currentHealth = 0f;
+            GameManager.Instance?.RegisterShotHit(isHeadshot, true);
+            Eliminate(isHeadshot);
+            return;
+        }
+
+        // Difficulty 3 & 4: absorb hit onto active energy shield first
+        if (currentShield > 0f)
+        {
+            currentShield = Mathf.Max(0f, currentShield - bodyDamage);
+            TriggerShieldHitFlash();
+            wobbleAngle = 10f;
+            GameManager.Instance?.RegisterShotHit(false, false);
+
+            if (currentShield <= 0f)
+            {
+                if (shieldController != null)
+                    shieldController.TriggerShieldBreak(hitPoint);
+                else if (shieldVisual != null)
+                    shieldVisual.SetActive(false);
+
+                AudioManager.Instance?.PlayShieldBreak();
+            }
+            else
+            {
+                shieldController?.TriggerHitReaction(hitPoint);
+                AudioManager.Instance?.PlayBodyHit();
+            }
+            return;
+        }
+
         float damage = isHeadshot ? headDamage : bodyDamage;
         currentHealth -= damage;
         bool eliminated = currentHealth <= 0f;
@@ -250,17 +357,39 @@ public class Target : MonoBehaviour
     private void Eliminate(bool isHeadshot)
     {
         isEliminated = true;
+        isDying = true;
+        deathElapsed = 0f;
+        deathRollDir = Random.value < 0.5f ? -12f : 12f;
         isTelegraphing = false;
         SetTelegraphVisual(false, 0f);
-        respawnTimer = respawnDelay;
+        respawnTimer = deathFallDuration + deathCorpseHoldDuration + 0.35f;
 
         if (isHeadshot)
             AudioManager.Instance?.PlayHeadshot();
         else
             AudioManager.Instance?.PlayTargetEliminated();
 
-        SetTargetActiveVisuals(false);
+        DisableCombatKeepVisualForFall();
         GameManager.Instance?.RegisterTargetEliminated(isHeadshot);
+    }
+
+    private void TriggerShieldHitFlash()
+    {
+        hitFlashTimer = 0.12f;
+        if (flashRenderers == null) return;
+
+        Color flash = new Color(0.25f, 0.85f, 1f);
+        foreach (var r in flashRenderers)
+        {
+            if (r == null || r.material == null) continue;
+            if (r.material.HasProperty("_BaseColor"))
+                r.material.SetColor("_BaseColor", flash);
+            if (r.material.HasProperty("_EmissionColor"))
+            {
+                r.material.EnableKeyword("_EMISSION");
+                r.material.SetColor("_EmissionColor", flash * 1.4f);
+            }
+        }
     }
 
     private void TriggerHitFlash(bool isHeadshot)
@@ -324,10 +453,28 @@ public class Target : MonoBehaviour
             worldHealthFill.fillAmount = Mathf.Clamp01(currentHealth / maxHealth);
     }
 
+    private void DisableCombatKeepVisualForFall()
+    {
+        if (minimapBlip != null) minimapBlip.SetActive(false);
+        if (shieldController != null) shieldController.SetShieldActive(false);
+        else if (shieldVisual != null) shieldVisual.SetActive(false);
+        if (worldHealthBarRoot != null) worldHealthBarRoot.SetActive(false);
+
+        if (hitColliders != null)
+        {
+            foreach (var col in hitColliders)
+            {
+                if (col != null) col.enabled = false;
+            }
+        }
+    }
+
     private void SetTargetActiveVisuals(bool active)
     {
         if (visualRoot != null) visualRoot.gameObject.SetActive(active);
         if (minimapBlip != null) minimapBlip.SetActive(active);
+        if (shieldController != null) shieldController.SetShieldActive(active && currentShield > 0f);
+        else if (shieldVisual != null) shieldVisual.SetActive(active && currentShield > 0f);
 
         if (hitColliders != null)
         {
@@ -384,14 +531,78 @@ public class Target : MonoBehaviour
     {
         currentHealth = maxHealth;
         isEliminated = false;
+        isDying = false;
+        deathElapsed = 0f;
         isTelegraphing = false;
         hitFlashTimer = 0f;
         wobbleAngle = 0f;
-        if (visualRoot != null) visualRoot.localRotation = Quaternion.identity;
+
+        spawnAnchorPosition = transform.position;
+        currentStrafeOffset = 0f;
+        strafeDir = Random.value < 0.5f ? -1f : 1f;
+        if (playerTarget != null)
+        {
+            Vector3 toPlayer = playerTarget.position - spawnAnchorPosition;
+            toPlayer.y = 0f;
+            if (toPlayer.sqrMagnitude > 0.01f)
+                strafeAxis = Vector3.Cross(Vector3.up, toPlayer.normalized).normalized;
+        }
+        else
+        {
+            strafeAxis = transform.right;
+            strafeAxis.y = 0f;
+            if (strafeAxis.sqrMagnitude < 0.01f) strafeAxis = Vector3.right;
+            strafeAxis.Normalize();
+        }
+
+        if (visualRoot != null)
+        {
+            visualRoot.localPosition = Vector3.zero;
+            visualRoot.localRotation = Quaternion.identity;
+        }
+
+        ApplyDifficultyRules(true);
         RestoreMaterialColors();
         SetTelegraphVisual(false, 0f);
         SetTargetActiveVisuals(true);
         ResetFireTimers();
+    }
+
+    /// <summary>
+    /// Applies current GameSettings.Difficulty (return fire, shields, strafing).
+    /// </summary>
+    public void ApplyDifficultyRules(bool resetShield = false)
+    {
+        int diff = GameSettings.Difficulty;
+        canShootBack = diff >= 2;
+        bool wantShield = diff >= 3;
+        canMoveEnabled = diff >= 4;
+
+        if (!wantShield)
+        {
+            currentShield = 0f;
+            hasShieldEnabled = false;
+        }
+        else if (resetShield || !hasShieldEnabled)
+        {
+            currentShield = maxShield;
+            hasShieldEnabled = true;
+        }
+
+        if (shieldController == null && shieldVisual != null)
+            shieldController = shieldVisual.GetComponent<EnemyShieldVisual>();
+
+        bool showShield = !isEliminated && currentShield > 0f;
+        if (shieldController != null)
+            shieldController.SetShieldActive(showShield);
+        else if (shieldVisual != null)
+            shieldVisual.SetActive(showShield);
+
+        if (!canShootBack && isTelegraphing)
+        {
+            isTelegraphing = false;
+            SetTelegraphVisual(false, 0f);
+        }
     }
 
     private void ResetFireTimers()

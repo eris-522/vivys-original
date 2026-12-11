@@ -100,8 +100,47 @@ public class GameManager : MonoBehaviour
             {
                 if (uiManager != null && uiManager.IsInGameSettingsOpen)
                     uiManager.SetInGameSettingsVisible(false);
+                else if (uiManager != null && uiManager.IsInGameDifficultyOpen)
+                    uiManager.SetInGameDifficultyVisible(false);
                 else
                     SetPaused(false);
+            }
+        }
+        else if (Keyboard.current.pKey.wasPressedThisFrame)
+        {
+            if (CurrentState == GameState.Playing)
+                SetPaused(true);
+            else if (CurrentState == GameState.Paused)
+                SetPaused(false);
+        }
+        else if (Keyboard.current.oKey.wasPressedThisFrame)
+        {
+            if (CurrentState == GameState.Playing)
+            {
+                SetPaused(true);
+                uiManager?.SetInGameSettingsVisible(true);
+            }
+            else if (CurrentState == GameState.Paused)
+            {
+                if (uiManager != null && uiManager.IsInGameSettingsOpen)
+                    SetPaused(false);
+                else
+                    uiManager?.SetInGameSettingsVisible(true);
+            }
+        }
+        else if (Keyboard.current.gKey.wasPressedThisFrame)
+        {
+            if (CurrentState == GameState.Playing)
+            {
+                SetPaused(true);
+                uiManager?.SetInGameDifficultyVisible(true);
+            }
+            else if (CurrentState == GameState.Paused)
+            {
+                if (uiManager != null && uiManager.IsInGameDifficultyOpen)
+                    SetPaused(false);
+                else
+                    uiManager?.SetInGameDifficultyVisible(true);
             }
         }
 
@@ -131,6 +170,9 @@ public class GameManager : MonoBehaviour
         score = 0;
         shotsFired = 0;
         shotsHit = 0;
+
+        targetHitQuota = GameSettings.EnemyQuota;
+        roundDuration = GameSettings.GetRecommendedRoundDuration();
 
         if (playerSpawnPoint != null && playerController != null)
         {
@@ -185,8 +227,52 @@ public class GameManager : MonoBehaviour
 
         if (timerManager != null)
         {
-            timerManager.roundDuration = roundDuration;
-            timerManager.StartTimer(roundDuration);
+            if (GameSettings.InfiniteTime)
+            {
+                timerManager.StartInfiniteTimer();
+                uiManager?.UpdateTimer(-1f, true);
+            }
+            else
+            {
+                timerManager.roundDuration = roundDuration;
+                timerManager.StartTimer(roundDuration);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies updated difficulty, quota, ammo, life, and timer preferences to the active session.
+    /// </summary>
+    public void ApplyLiveMatchSettings()
+    {
+        targetHitQuota = GameSettings.EnemyQuota;
+        roundDuration = GameSettings.GetRecommendedRoundDuration();
+
+        if (targets != null)
+        {
+            foreach (var target in targets)
+            {
+                if (target != null)
+                    target.ApplyDifficultyRules(false);
+            }
+        }
+
+        playerHealth?.RefreshHealthHud();
+        weaponController?.ResetWeapon(false);
+        uiManager?.UpdateScore(eliminations, targetHitQuota, score);
+
+        if (timerManager != null)
+        {
+            if (GameSettings.InfiniteTime)
+            {
+                timerManager.StartInfiniteTimer();
+                uiManager?.UpdateTimer(-1f, true);
+            }
+            else if (timerManager.isInfiniteTime)
+            {
+                timerManager.roundDuration = roundDuration;
+                timerManager.StartTimer(roundDuration);
+            }
         }
     }
 
@@ -250,7 +336,7 @@ public class GameManager : MonoBehaviour
 
     private void HandleTimeChanged(float remaining)
     {
-        uiManager?.UpdateTimer(remaining);
+        uiManager?.UpdateTimer(remaining, timerManager != null && timerManager.isInfiniteTime);
     }
 
     private void HandleTimerExpired()

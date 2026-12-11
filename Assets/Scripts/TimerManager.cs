@@ -8,7 +8,8 @@ public class TimerManager : MonoBehaviour
 {
     [Header("Timer Settings")]
     public float roundDuration = 30f;
-    public int warningThresholdSeconds = 5;
+    public int warningThresholdSeconds = 10;
+    public bool isInfiniteTime;
 
     public float TimeRemaining { get; private set; }
     public bool IsRunning { get; private set; }
@@ -20,7 +21,7 @@ public class TimerManager : MonoBehaviour
 
     void Update()
     {
-        if (!IsRunning) return;
+        if (!IsRunning || isInfiniteTime) return;
 
         TimeRemaining -= Time.deltaTime;
         if (TimeRemaining <= 0f)
@@ -36,7 +37,10 @@ public class TimerManager : MonoBehaviour
         if (currentWholeSecond <= warningThresholdSeconds && currentWholeSecond > 0 && currentWholeSecond != lastWarningSecond)
         {
             lastWarningSecond = currentWholeSecond;
-            AudioManager.Instance?.PlayCountdownTick();
+            if (currentWholeSecond == 10)
+                AudioManager.Instance?.PlayCountdown10s();
+            else
+                AudioManager.Instance?.PlayCountdownTick(currentWholeSecond);
         }
 
         OnTimeChanged?.Invoke(TimeRemaining);
@@ -47,11 +51,24 @@ public class TimerManager : MonoBehaviour
     /// </summary>
     public void StartTimer(float duration = -1f)
     {
+        isInfiniteTime = false;
         float targetDuration = duration > 0f ? duration : roundDuration;
         TimeRemaining = targetDuration;
         IsRunning = true;
         lastWarningSecond = -1;
         OnTimeChanged?.Invoke(TimeRemaining);
+    }
+
+    /// <summary>
+    /// Configures the timer for infinite time mode (never expires).
+    /// </summary>
+    public void StartInfiniteTimer()
+    {
+        isInfiniteTime = true;
+        IsRunning = false;
+        TimeRemaining = -1f;
+        lastWarningSecond = -1;
+        OnTimeChanged?.Invoke(-1f);
     }
 
     /// <summary>
@@ -67,6 +84,7 @@ public class TimerManager : MonoBehaviour
     /// </summary>
     public void ResetTimer(float duration = -1f)
     {
+        isInfiniteTime = false;
         float targetDuration = duration > 0f ? duration : roundDuration;
         TimeRemaining = targetDuration;
         IsRunning = false;

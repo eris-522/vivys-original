@@ -34,6 +34,9 @@ public class PlayerController : MonoBehaviour
     private float ladderDismountCooldown;
 
     public bool IsMoving { get; private set; }
+    public bool IsGrounded => isGrounded;
+    public bool IsSprinting { get; private set; }
+    public bool IsOnLadder => isOnLadder;
 
     void Awake()
     {
@@ -52,6 +55,7 @@ public class PlayerController : MonoBehaviour
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying)
         {
             IsMoving = false;
+            IsSprinting = false;
             UIManager.Instance?.SetMovingSpread(false);
             if (characterAnimator != null) characterAnimator.SetBool("IsMoving", false);
             return;
@@ -122,6 +126,7 @@ public class PlayerController : MonoBehaviour
         Vector3 horizontalVelocity = moveInput * activeSpeed;
 
         IsMoving = isGrounded && moveInput.sqrMagnitude > 0.01f;
+        IsSprinting = IsMoving && isSprinting;
         UIManager.Instance?.SetMovingSpread(IsMoving);
         if (characterAnimator != null) characterAnimator.SetBool("IsMoving", IsMoving);
 
@@ -143,6 +148,7 @@ public class PlayerController : MonoBehaviour
         fallPeakY = transform.position.y;
         velocity = Vector3.zero;
         IsMoving = Mathf.Abs(inputZ) > 0.01f;
+        IsSprinting = false;
         UIManager.Instance?.SetMovingSpread(false);
         if (characterAnimator != null) characterAnimator.SetBool("IsMoving", IsMoving);
 
@@ -197,6 +203,7 @@ public class PlayerController : MonoBehaviour
         wasGrounded = true;
         fallPeakY = position.y;
         IsMoving = false;
+        IsSprinting = false;
         if (characterAnimator != null)
         {
             characterAnimator.SetBool("IsMoving", false);
