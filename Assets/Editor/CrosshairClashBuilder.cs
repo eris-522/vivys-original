@@ -33,6 +33,7 @@ public static class CrosshairClashBuilder
     private const string StartSettingsBtnPath = "Assets/startscreen_settings 1.png";
     private const string StartQuitBtnPath = "Assets/startscreen_quit.png";
     private const string StartVideoRTPath = "Assets/Materials/StartScreenVideoRT.renderTexture";
+    private const string WesternFontPath = "Assets/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/BouWeste SDF.asset";
 
     private const string AudioDir = "Assets/Audio";
     private const string AnimationsDir = "Assets/Animations/Weapons";
@@ -66,7 +67,8 @@ public static class CrosshairClashBuilder
         GameObject ammoPickupPrefab = BuildAmmoPickupPrefab(mats);
 
         RebuildMainScene(audioClips, mats, horizontalBulletPrefab, enemyTargetPrefab, ammoPickupPrefab);
-        BuildStartScreenScene(audioClips);
+        if (!File.Exists(StartScreenScenePath))
+            BuildStartScreenScene(audioClips);
         ConfigureBuildSettings();
 
         if (File.Exists(SourceScenePath))
@@ -2031,8 +2033,7 @@ public static class CrosshairClashBuilder
         if (oldCanvas != null)
             UnityEngine.Object.DestroyImmediate(oldCanvas);
 
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        TMP_FontAsset font = LoadWesternFont();
         RenderTexture minimapRT = AssetDatabase.LoadAssetAtPath<RenderTexture>(
             "Assets/MinimapRenderTexture.renderTexture");
 
@@ -2058,64 +2059,64 @@ public static class CrosshairClashBuilder
         vigImg.raycastTarget = false;
         ui.damageVignette = vigImg;
 
-        // 2. Top-Left Minimap Frame
-        GameObject miniFrame = CreatePanel("HUD_TopLeft_Minimap", canvasObj.transform,
+        // 2. Top-Left Minimap Frame (Western Wood & Brass Frame)
+        GameObject miniFrame = CreateWesternPanel("HUD_TopLeft_Minimap", canvasObj.transform,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(24f, -24f), new Vector2(204f, 204f), new Color(0.06f, 0.08f, 0.11f, 0.85f));
+            new Vector2(24f, -24f), new Vector2(208f, 208f), 0.90f, true);
         GameObject miniRawObj = CreateUIObject("MinimapDisplay", miniFrame.transform);
         RectTransform miniRawRt = miniRawObj.GetComponent<RectTransform>();
-        StretchFull(miniRawRt, 6f);
+        StretchFull(miniRawRt, 7f);
         RawImage miniRaw = miniRawObj.AddComponent<RawImage>();
         miniRaw.texture = minimapRT;
         miniRaw.raycastTarget = false;
 
-        CreateTMPText("MinimapNorthBadge", miniFrame.transform, font, "N", 16, FontStyles.Bold,
-            new Color(1f, 0.82f, 0.25f), TextAlignmentOptions.Center,
+        CreateTMPText("MinimapNorthBadge", miniFrame.transform, font, "N", 18, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -2f), new Vector2(30f, 22f));
 
-        // 3. Top-Center Timer / Hits / Score Pill
-        GameObject topBar = CreatePanel("HUD_TopCenter", canvasObj.transform,
+        // 3. Top-Center Timer / Hits / Score Saloon Header Pill
+        GameObject topBar = CreateWesternPanel("HUD_TopCenter", canvasObj.transform,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -20f), new Vector2(460f, 86f), new Color(0.06f, 0.08f, 0.11f, 0.78f));
+            new Vector2(0f, -20f), new Vector2(490f, 92f), 0.88f, true);
 
-        ui.timerText = CreateTMPText("TimerText", topBar.transform, font, "TIME: 30s", 32, FontStyles.Bold,
-            Color.white, TextAlignmentOptions.Center,
+        ui.timerText = CreateTMPText("TimerText", topBar.transform, font, "TIME: 30s", 31, FontStyles.Bold,
+            new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -8f), new Vector2(420f, 38f));
+            new Vector2(0f, -9f), new Vector2(440f, 38f));
 
-        ui.hitsText = CreateTMPText("HitsText", topBar.transform, font, "HITS: 0 / 10", 22, FontStyles.Bold,
-            new Color(0.45f, 0.92f, 1f), TextAlignmentOptions.Left,
+        ui.hitsText = CreateTMPText("HitsText", topBar.transform, font, "HITS: 0 / 10", 21, FontStyles.Bold,
+            new Color(0.45f, 0.86f, 0.84f), TextAlignmentOptions.Left,
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-            new Vector2(26f, 10f), new Vector2(210f, 30f));
+            new Vector2(28f, 11f), new Vector2(220f, 30f));
 
-        ui.scoreText = CreateTMPText("ScoreText", topBar.transform, font, "SCORE: 0", 22, FontStyles.Bold,
-            new Color(1f, 0.84f, 0.32f), TextAlignmentOptions.Right,
+        ui.scoreText = CreateTMPText("ScoreText", topBar.transform, font, "SCORE: 0", 21, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Right,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-26f, 10f), new Vector2(180f, 30f));
+            new Vector2(-28f, 11f), new Vector2(200f, 30f));
 
         // 4. Bottom-Left Health Bar Card
-        GameObject hpCard = CreatePanel("HUD_BottomLeft", canvasObj.transform,
+        GameObject hpCard = CreateWesternPanel("HUD_BottomLeft", canvasObj.transform,
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-            new Vector2(24f, 24f), new Vector2(330f, 76f), new Color(0.06f, 0.08f, 0.11f, 0.78f));
+            new Vector2(24f, 24f), new Vector2(340f, 82f), 0.88f, true);
 
         CreateTMPText("HP_Label", hpCard.transform, font, "HP", 20, FontStyles.Bold,
-            new Color(0.86f, 0.9f, 0.95f), TextAlignmentOptions.Left,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Left,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(16f, -8f), new Vector2(60f, 28f));
+            new Vector2(18f, -10f), new Vector2(64f, 28f));
 
         ui.healthValueText = CreateTMPText("HealthValueText", hpCard.transform, font, "100 / 100", 20, FontStyles.Bold,
-            Color.white, TextAlignmentOptions.Right,
+            new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Right,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-16f, -8f), new Vector2(150f, 28f));
+            new Vector2(-18f, -10f), new Vector2(170f, 28f));
 
         GameObject sliderObj = CreateUIObject("HealthBar", hpCard.transform);
         RectTransform sliderRt = sliderObj.GetComponent<RectTransform>();
         sliderRt.anchorMin = new Vector2(0f, 0f);
         sliderRt.anchorMax = new Vector2(1f, 0f);
         sliderRt.pivot = new Vector2(0.5f, 0f);
-        sliderRt.anchoredPosition = new Vector2(0f, 14f);
-        sliderRt.sizeDelta = new Vector2(-32f, 20f);
+        sliderRt.anchoredPosition = new Vector2(0f, 15f);
+        sliderRt.sizeDelta = new Vector2(-36f, 20f);
 
         Slider hpSlider = sliderObj.AddComponent<Slider>();
         hpSlider.interactable = false;
@@ -2127,7 +2128,7 @@ public static class CrosshairClashBuilder
         GameObject sliderBg = CreateUIObject("Background", sliderObj.transform);
         StretchFull(sliderBg.GetComponent<RectTransform>());
         Image sliderBgImg = sliderBg.AddComponent<Image>();
-        sliderBgImg.color = new Color(0.15f, 0.17f, 0.2f, 0.95f);
+        sliderBgImg.color = new Color(0.18f, 0.11f, 0.06f, 0.95f);
         sliderBgImg.raycastTarget = false;
 
         GameObject fillArea = CreateUIObject("Fill Area", sliderObj.transform);
@@ -2135,7 +2136,7 @@ public static class CrosshairClashBuilder
         GameObject fillObj = CreateUIObject("Fill", fillArea.transform);
         StretchFull(fillObj.GetComponent<RectTransform>());
         Image fillImg = fillObj.AddComponent<Image>();
-        fillImg.color = new Color(0.22f, 0.82f, 0.42f, 1f);
+        fillImg.color = new Color(0.28f, 0.72f, 0.34f, 1f);
         fillImg.raycastTarget = false;
 
         hpSlider.fillRect = fillObj.GetComponent<RectTransform>();
@@ -2145,32 +2146,32 @@ public static class CrosshairClashBuilder
         ui.healthFillImage = fillImg;
 
         // 5. Bottom-Right Ammo Card
-        GameObject ammoCard = CreatePanel("HUD_BottomRight", canvasObj.transform,
+        GameObject ammoCard = CreateWesternPanel("HUD_BottomRight", canvasObj.transform,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-24f, 24f), new Vector2(310f, 96f), new Color(0.06f, 0.08f, 0.11f, 0.78f));
+            new Vector2(-24f, 24f), new Vector2(336f, 102f), 0.88f, true);
 
-        ui.ammoCurrentText = CreateTMPText("AmmoCurrentText", ammoCard.transform, font, "38", 44, FontStyles.Bold,
-            Color.white, TextAlignmentOptions.Right,
+        ui.ammoCurrentText = CreateTMPText("AmmoCurrentText", ammoCard.transform, font, "38", 40, FontStyles.Bold,
+            new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Right,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-110f, -6f), new Vector2(130f, 52f));
+            new Vector2(-124f, -8f), new Vector2(140f, 50f));
 
-        ui.ammoReserveText = CreateTMPText("AmmoReserveText", ammoCard.transform, font, "/ 38", 24, FontStyles.Bold,
-            new Color(0.75f, 0.8f, 0.86f), TextAlignmentOptions.Left,
+        ui.ammoReserveText = CreateTMPText("AmmoReserveText", ammoCard.transform, font, "/ 38", 23, FontStyles.Bold,
+            new Color(0.80f, 0.72f, 0.58f), TextAlignmentOptions.Left,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-18f, -20f), new Vector2(88f, 34f));
+            new Vector2(-18f, -20f), new Vector2(102f, 34f));
 
-        ui.ammoStatusText = CreateTMPText("AmmoStatusText", ammoCard.transform, font, "[LMB] FIRE   [R] RELOAD", 15, FontStyles.Bold,
-            new Color(0.76f, 0.8f, 0.85f), TextAlignmentOptions.Right,
+        ui.ammoStatusText = CreateTMPText("AmmoStatusText", ammoCard.transform, font, "[LMB] FIRE   [R] RELOAD", 14, FontStyles.Bold,
+            new Color(0.80f, 0.72f, 0.58f), TextAlignmentOptions.Right,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-18f, 10f), new Vector2(276f, 22f));
+            new Vector2(-18f, 11f), new Vector2(298f, 22f));
 
         GameObject reloadBarRoot = CreatePanel("ReloadBar", ammoCard.transform,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 36f), new Vector2(274f, 6f), new Color(0.18f, 0.2f, 0.24f, 0.95f));
+            new Vector2(0f, 38f), new Vector2(292f, 7f), new Color(0.18f, 0.11f, 0.06f, 0.95f));
         GameObject reloadFillObj = CreateUIObject("ReloadFill", reloadBarRoot.transform);
         StretchFull(reloadFillObj.GetComponent<RectTransform>());
         Image reloadFillImg = reloadFillObj.AddComponent<Image>();
-        reloadFillImg.color = new Color(1f, 0.8f, 0.24f, 1f);
+        reloadFillImg.color = new Color(0.96f, 0.74f, 0.24f, 1f);
         reloadFillImg.type = Image.Type.Filled;
         reloadFillImg.fillMethod = Image.FillMethod.Horizontal;
         reloadFillImg.raycastTarget = false;
@@ -2179,10 +2180,10 @@ public static class CrosshairClashBuilder
         ui.reloadBarRoot = reloadBarRoot;
         ui.reloadFillImage = reloadFillImg;
 
-        ui.pickupToastText = CreateTMPText("PickupToastText", canvasObj.transform, font, "+19 RESERVE AMMO", 22, FontStyles.Bold,
-            new Color(0.35f, 0.96f, 0.56f), TextAlignmentOptions.Right,
+        ui.pickupToastText = CreateTMPText("PickupToastText", canvasObj.transform, font, "+19 RESERVE AMMO", 21, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Right,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-28f, 130f), new Vector2(320f, 32f));
+            new Vector2(-28f, 136f), new Vector2(340f, 32f));
         ui.pickupToastText.gameObject.SetActive(false);
 
         // 6. Tactical 4-line Crosshair, Hit Marker & Score Pop-up
@@ -2229,104 +2230,109 @@ public static class CrosshairClashBuilder
             new Vector2(0f, 42f), new Vector2(260f, 36f));
         ui.scorePopupText.gameObject.SetActive(false);
 
-        CreateTMPText("ShortcutHintText", canvasObj.transform, font,
-            "[ESC / P] PAUSE    [G] DIFFICULTY    [O] SETTINGS", 16, FontStyles.Bold,
-            new Color(0.86f, 0.89f, 0.94f, 0.72f), TextAlignmentOptions.Center,
+        GameObject hintPill = CreateWesternPanel("ShortcutHintPill", canvasObj.transform,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 22f), new Vector2(640f, 28f));
+            new Vector2(0f, 20f), new Vector2(560f, 34f), 0.78f, false);
+        CreateTMPText("ShortcutHintText", hintPill.transform, font,
+            "[ESC / P] PAUSE    [G] DIFFICULTY    [O] SETTINGS", 15, FontStyles.Bold,
+            new Color(0.90f, 0.83f, 0.70f, 0.95f), TextAlignmentOptions.Center,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
-        // 7. Pause Panel
+        // 7. Pause Panel (Warm Sepia Scrim + Frontier Wood Cards)
         GameObject pausePanel = CreatePanel("PausePanel", canvasObj.transform,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.03f, 0.04f, 0.06f, 0.78f));
+            Vector2.zero, Vector2.zero, new Color(0.05f, 0.03f, 0.02f, 0.80f));
         StretchFull(pausePanel.GetComponent<RectTransform>());
 
-        GameObject pauseBox = CreatePanel("PauseCard", pausePanel.transform,
+        GameObject pauseBox = CreateWesternPanel("PauseCard", pausePanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(420f, 460f), new Color(0.08f, 0.1f, 0.14f, 0.96f));
+            Vector2.zero, new Vector2(440f, 470f), 0.96f, true);
         ui.pauseCard = pauseBox;
 
         CreateTMPText("PauseTitle", pauseBox.transform, font, "PAUSED", 38, FontStyles.Bold,
-            Color.white, TextAlignmentOptions.Center,
+            new Color(0.96f, 0.80f, 0.36f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -24f), new Vector2(360f, 50f));
+            new Vector2(0f, -22f), new Vector2(360f, 48f));
+        CreateBrassDivider(pauseBox.transform, -76f, 320f);
 
         ui.resumeButton = CreateUIButton("ResumeButton", pauseBox.transform, font, "RESUME",
-            new Vector2(0f, 110f), new Vector2(260f, 48f), new Color(0.2f, 0.68f, 0.38f));
+            new Vector2(0f, 110f), new Vector2(276f, 48f), new Color(0.24f, 0.45f, 0.23f));
         ui.pauseDifficultyButton = CreateUIButton("PauseDifficultyButton", pauseBox.transform, font, "DIFFICULTY [G]",
-            new Vector2(0f, 48f), new Vector2(260f, 48f), new Color(0.56f, 0.40f, 0.18f));
+            new Vector2(0f, 48f), new Vector2(276f, 48f), new Color(0.58f, 0.35f, 0.14f));
         ui.pauseSettingsButton = CreateUIButton("PauseSettingsButton", pauseBox.transform, font, "SETTINGS [O]",
-            new Vector2(0f, -14f), new Vector2(260f, 48f), new Color(0.32f, 0.42f, 0.56f));
+            new Vector2(0f, -14f), new Vector2(276f, 48f), new Color(0.38f, 0.25f, 0.16f));
         ui.pauseRestartButton = CreateUIButton("PauseRestartButton", pauseBox.transform, font, "RESTART ROUND",
-            new Vector2(0f, -76f), new Vector2(260f, 48f), new Color(0.24f, 0.34f, 0.48f));
+            new Vector2(0f, -76f), new Vector2(276f, 48f), new Color(0.38f, 0.25f, 0.16f));
         ui.pauseMainMenuButton = CreateUIButton("PauseMainMenuButton", pauseBox.transform, font, "MAIN MENU",
-            new Vector2(0f, -138f), new Vector2(260f, 48f), new Color(0.42f, 0.24f, 0.22f));
+            new Vector2(0f, -138f), new Vector2(276f, 48f), new Color(0.52f, 0.20f, 0.16f));
 
         // 7b. In-Game Settings Panel inside PausePanel
-        GameObject inGameSettings = CreatePanel("InGameSettingsPanel", pausePanel.transform,
+        GameObject inGameSettings = CreateWesternPanel("InGameSettingsPanel", pausePanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(640f, 520f), new Color(0.08f, 0.1f, 0.14f, 0.97f));
+            Vector2.zero, new Vector2(650f, 524f), 0.97f, true);
 
         CreateTMPText("InGameSettingsTitle", inGameSettings.transform, font, "SETTINGS", 38, FontStyles.Bold,
-            new Color(0.96f, 0.84f, 0.56f), TextAlignmentOptions.Center,
+            new Color(0.96f, 0.80f, 0.36f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -22f), new Vector2(460f, 50f));
+            new Vector2(0f, -20f), new Vector2(460f, 48f));
+        CreateBrassDivider(inGameSettings.transform, -72f, 520f);
 
-        ui.inGameMainVolumeSlider = CreateSettingsSliderRow(inGameSettings.transform, font, "MAIN VOLUME", -105f,
+        ui.inGameMainVolumeSlider = CreateSettingsSliderRow(inGameSettings.transform, font, "MAIN VOLUME", -114f,
             0f, 1f, GameSettings.DefaultMainVolume, "100%", out ui.inGameMainVolumeValueText);
-        ui.inGameSoundVolumeSlider = CreateSettingsSliderRow(inGameSettings.transform, font, "SOUND VOLUME", -180f,
+        ui.inGameSoundVolumeSlider = CreateSettingsSliderRow(inGameSettings.transform, font, "SOUND VOLUME", -186f,
             0f, 1f, GameSettings.DefaultSoundVolume, "70%", out ui.inGameSoundVolumeValueText);
-        ui.inGameSfxVolumeSlider = CreateSettingsSliderRow(inGameSettings.transform, font, "SFX VOLUME", -255f,
+        ui.inGameSfxVolumeSlider = CreateSettingsSliderRow(inGameSettings.transform, font, "SFX VOLUME", -258f,
             0f, 1f, GameSettings.DefaultSfxVolume, "100%", out ui.inGameSfxVolumeValueText);
         ui.inGameSensitivitySlider = CreateSettingsSliderRow(inGameSettings.transform, font, "SENSITIVITY", -330f,
             GameSettings.MinSensitivity, GameSettings.MaxSensitivity, GameSettings.DefaultMouseSensitivity, "0.16", out ui.inGameSensitivityValueText);
 
         ui.inGameResetSettingsButton = CreateUIButton("InGameResetSettingsButton", inGameSettings.transform, font, "RESET DEFAULTS",
-            new Vector2(-128f, -182f), new Vector2(220f, 50f), new Color(0.44f, 0.28f, 0.18f));
+            new Vector2(-132f, -182f), new Vector2(236f, 50f), new Color(0.58f, 0.35f, 0.14f));
         ui.inGameCloseSettingsButton = CreateUIButton("InGameCloseSettingsButton", inGameSettings.transform, font, "BACK",
-            new Vector2(128f, -182f), new Vector2(220f, 50f), new Color(0.22f, 0.58f, 0.34f));
+            new Vector2(132f, -182f), new Vector2(236f, 50f), new Color(0.24f, 0.45f, 0.23f));
 
         inGameSettings.SetActive(false);
         ui.inGameSettingsPanel = inGameSettings;
 
         // 7c. In-Game Difficulty & Match Rules Panel inside PausePanel
-        GameObject inGameDiff = CreatePanel("InGameDifficultyPanel", pausePanel.transform,
+        GameObject inGameDiff = CreateWesternPanel("InGameDifficultyPanel", pausePanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(680f, 560f), new Color(0.08f, 0.1f, 0.14f, 0.97f));
+            Vector2.zero, new Vector2(690f, 568f), 0.97f, true);
 
-        CreateTMPText("InGameDiffTitle", inGameDiff.transform, font, "DIFFICULTY & MATCH RULES", 34, FontStyles.Bold,
-            new Color(0.96f, 0.84f, 0.56f), TextAlignmentOptions.Center,
+        CreateTMPText("InGameDiffTitle", inGameDiff.transform, font, "DIFFICULTY & MATCH RULES", 32, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.36f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -20f), new Vector2(600f, 44f));
+            new Vector2(0f, -18f), new Vector2(620f, 44f));
+        CreateBrassDivider(inGameDiff.transform, -66f, 560f);
 
-        ui.diffCycleButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "DIFFICULTY", "LEVEL 2", -86f,
-            new Color(0.56f, 0.38f, 0.18f), out ui.diffValueText);
+        ui.diffCycleButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "DIFFICULTY", "LEVEL 2", -96f,
+            new Color(0.58f, 0.35f, 0.14f), out ui.diffValueText);
 
         ui.diffDescText = CreateTMPText("DifficultyDescText", inGameDiff.transform, font,
-            GameSettings.GetDifficultyDescription(GameSettings.DefaultDifficulty), 16, FontStyles.Italic,
-            new Color(0.62f, 0.88f, 0.98f), TextAlignmentOptions.Center,
+            GameSettings.GetDifficultyDescription(GameSettings.DefaultDifficulty), 15, FontStyles.Normal,
+            new Color(0.85f, 0.78f, 0.62f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -126f), new Vector2(620f, 26f));
+            new Vector2(0f, -136f), new Vector2(630f, 26f));
 
-        ui.ammoModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "AMMO MODE", "LIMITED", -170f,
-            new Color(0.24f, 0.36f, 0.52f), out ui.ammoModeValueText);
-        ui.lifeModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "LIFE MODE", "LIMITED", -224f,
-            new Color(0.24f, 0.36f, 0.52f), out ui.lifeModeValueText);
-        ui.timeModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "TIME MODE", "TIMED", -278f,
-            new Color(0.24f, 0.36f, 0.52f), out ui.timeModeValueText);
-        ui.enemyQuotaButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "TARGET QUOTA", "10 ENEMIES", -332f,
-            new Color(0.34f, 0.44f, 0.24f), out ui.enemyQuotaValueText);
+        ui.ammoModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "AMMO MODE", "LIMITED", -178f,
+            new Color(0.38f, 0.25f, 0.16f), out ui.ammoModeValueText);
+        ui.lifeModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "LIFE MODE", "LIMITED", -232f,
+            new Color(0.38f, 0.25f, 0.16f), out ui.lifeModeValueText);
+        ui.timeModeButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "TIME MODE", "TIMED", -286f,
+            new Color(0.38f, 0.25f, 0.16f), out ui.timeModeValueText);
+        ui.enemyQuotaButton = CreateDifficultyOptionRow(inGameDiff.transform, font, "TARGET QUOTA", "10 ENEMIES", -340f,
+            new Color(0.42f, 0.32f, 0.16f), out ui.enemyQuotaValueText);
 
         ui.computedTimerPreviewText = CreateTMPText("ComputedTimerPreview", inGameDiff.transform, font,
-            "ROUND TIMER: 30s (10 TARGETS)", 19, FontStyles.Bold,
-            new Color(1f, 0.82f, 0.32f), TextAlignmentOptions.Center,
+            "ROUND TIMER: 30s (10 TARGETS)", 18, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -382f), new Vector2(600f, 30f));
+            new Vector2(0f, -388f), new Vector2(600f, 30f));
 
         ui.difficultyApplyRestartButton = CreateUIButton("DiffApplyRestartButton", inGameDiff.transform, font, "APPLY & RESTART",
-            new Vector2(-135f, -214f), new Vector2(240f, 50f), new Color(0.20f, 0.64f, 0.36f));
+            new Vector2(-138f, -214f), new Vector2(248f, 50f), new Color(0.24f, 0.45f, 0.23f));
         ui.difficultyBackButton = CreateUIButton("DiffBackButton", inGameDiff.transform, font, "BACK",
-            new Vector2(135f, -214f), new Vector2(240f, 50f), new Color(0.32f, 0.40f, 0.52f));
+            new Vector2(138f, -214f), new Vector2(248f, 50f), new Color(0.38f, 0.25f, 0.16f));
 
         inGameDiff.SetActive(false);
         ui.inGameDifficultyPanel = inGameDiff;
@@ -2337,36 +2343,37 @@ public static class CrosshairClashBuilder
         // 8. Results / Termination Panel
         GameObject resultsPanel = CreatePanel("ResultsPanel", canvasObj.transform,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.03f, 0.04f, 0.06f, 0.82f));
+            Vector2.zero, Vector2.zero, new Color(0.05f, 0.03f, 0.02f, 0.82f));
         StretchFull(resultsPanel.GetComponent<RectTransform>());
 
-        GameObject resCard = CreatePanel("ResultsCard", resultsPanel.transform,
+        GameObject resCard = CreateWesternPanel("ResultsCard", resultsPanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(560f, 460f), new Color(0.08f, 0.1f, 0.14f, 0.97f));
+            Vector2.zero, new Vector2(580f, 472f), 0.97f, true);
 
-        ui.resultsTitleText = CreateTMPText("ResultsTitle", resCard.transform, font, "MISSION COMPLETE", 40, FontStyles.Bold,
-            new Color(0.28f, 0.92f, 0.52f), TextAlignmentOptions.Center,
+        ui.resultsTitleText = CreateTMPText("ResultsTitle", resCard.transform, font, "MISSION COMPLETE", 38, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -24f), new Vector2(500f, 50f));
+            new Vector2(0f, -22f), new Vector2(520f, 48f));
 
-        ui.resultsSubtitleText = CreateTMPText("ResultsSubtitle", resCard.transform, font, "Session ended.", 20, FontStyles.Normal,
-            new Color(0.8f, 0.84f, 0.89f), TextAlignmentOptions.Center,
+        ui.resultsSubtitleText = CreateTMPText("ResultsSubtitle", resCard.transform, font, "Session ended.", 18, FontStyles.Normal,
+            new Color(0.85f, 0.78f, 0.64f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -76f), new Vector2(500f, 34f));
+            new Vector2(0f, -72f), new Vector2(520f, 32f));
+        CreateBrassDivider(resCard.transform, -110f, 480f);
 
-        ui.statsHitsText = CreateStatRow(resCard.transform, font, "TOTAL HITS", "0 / 10", -132f);
-        ui.statsHeadshotsText = CreateStatRow(resCard.transform, font, "HEADSHOTS (1-SHOT)", "0", -174f);
-        ui.statsScoreText = CreateStatRow(resCard.transform, font, "TOTAL SCORE", "0", -216f);
-        ui.statsAccuracyText = CreateStatRow(resCard.transform, font, "ACCURACY", "0.0%", -258f);
-        ui.statsTimeText = CreateStatRow(resCard.transform, font, "TIME REMAINING", "0.0s", -300f);
+        ui.statsHitsText = CreateStatRow(resCard.transform, font, "TOTAL HITS", "0 / 10", -134f);
+        ui.statsHeadshotsText = CreateStatRow(resCard.transform, font, "HEADSHOTS (1-SHOT)", "0", -176f);
+        ui.statsScoreText = CreateStatRow(resCard.transform, font, "TOTAL SCORE", "0", -218f);
+        ui.statsAccuracyText = CreateStatRow(resCard.transform, font, "ACCURACY", "0.0%", -260f);
+        ui.statsTimeText = CreateStatRow(resCard.transform, font, "TIME REMAINING", "0.0s", -302f);
 
         ui.playAgainButton = CreateUIButton("PlayAgainButton", resCard.transform, font, "PLAY AGAIN",
-            new Vector2(-128f, -158f), new Vector2(230f, 54f), new Color(0.2f, 0.68f, 0.38f));
+            new Vector2(-130f, -158f), new Vector2(232f, 54f), new Color(0.24f, 0.45f, 0.23f));
         ui.resultsMainMenuButton = CreateUIButton("ResultsMainMenuButton", resCard.transform, font, "MAIN MENU",
-            new Vector2(128f, -158f), new Vector2(230f, 54f), new Color(0.28f, 0.34f, 0.44f));
+            new Vector2(130f, -158f), new Vector2(232f, 54f), new Color(0.52f, 0.20f, 0.16f));
 
-        CreateTMPText("RestartHint", resCard.transform, font, "Press [R] to Quick Restart", 16, FontStyles.Italic,
-            new Color(0.68f, 0.72f, 0.78f), TextAlignmentOptions.Center,
+        CreateTMPText("RestartHint", resCard.transform, font, "Press [R] to Quick Restart", 15, FontStyles.Normal,
+            new Color(0.80f, 0.72f, 0.58f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 16f), new Vector2(360f, 24f));
 
@@ -2378,13 +2385,13 @@ public static class CrosshairClashBuilder
 
     private static TextMeshProUGUI CreateStatRow(Transform parent, TMP_FontAsset font, string label, string initialValue, float yFromTop)
     {
-        CreateTMPText(label + "_Label", parent, font, label, 21, FontStyles.Bold,
-            new Color(0.74f, 0.79f, 0.85f), TextAlignmentOptions.Left,
+        CreateTMPText(label + "_Label", parent, font, label, 20, FontStyles.Bold,
+            new Color(0.83f, 0.75f, 0.60f), TextAlignmentOptions.Left,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(52f, yFromTop), new Vector2(260f, 30f));
+            new Vector2(52f, yFromTop), new Vector2(280f, 30f));
 
-        return CreateTMPText(label + "_Value", parent, font, initialValue, 22, FontStyles.Bold,
-            Color.white, TextAlignmentOptions.Right,
+        return CreateTMPText(label + "_Value", parent, font, initialValue, 21, FontStyles.Bold,
+            new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Right,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-52f, yFromTop), new Vector2(180f, 30f));
     }
@@ -2448,22 +2455,100 @@ public static class CrosshairClashBuilder
         tmp.color = color;
         tmp.alignment = align;
         tmp.raycastTarget = false;
+
+        Shadow shadow = obj.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0.06f, 0.03f, 0.01f, 0.85f);
+        shadow.effectDistance = new Vector2(1.5f, -1.5f);
+
         return tmp;
+    }
+
+    private static TMP_FontAsset LoadWesternFont()
+    {
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(WesternFontPath);
+        if (font == null)
+            throw new Exception($"[CrosshairClashBuilder] Missing Wild West TMP_FontAsset at {WesternFontPath}");
+        return font;
+    }
+
+    private static GameObject CreateWesternPanel(
+        string name,
+        Transform parent,
+        Vector2 anchorMin,
+        Vector2 anchorMax,
+        Vector2 pivot,
+        Vector2 anchoredPos,
+        Vector2 sizeDelta,
+        float fillAlpha = 0.92f,
+        bool addCornerRivets = true)
+    {
+        GameObject outer = CreatePanel(name, parent, anchorMin, anchorMax, pivot, anchoredPos, sizeDelta,
+            new Color(0.14f, 0.08f, 0.04f, Mathf.Min(1f, fillAlpha + 0.06f)));
+
+        GameObject brass = CreatePanel("BrassTrim", outer.transform,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, new Color(0.66f, 0.46f, 0.21f, 0.90f));
+        StretchFull(brass.GetComponent<RectTransform>(), 2f);
+        brass.GetComponent<Image>().raycastTarget = false;
+
+        GameObject inner = CreatePanel("TimberFill", outer.transform,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, new Color(0.12f, 0.08f, 0.05f, fillAlpha));
+        StretchFull(inner.GetComponent<RectTransform>(), 4.5f);
+        inner.GetComponent<Image>().raycastTarget = false;
+
+        if (addCornerRivets)
+        {
+            Color rivetColor = new Color(0.55f, 0.48f, 0.38f, 0.94f);
+            Vector2[] anchors = { new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(1f, 0f) };
+            Vector2[] offsets = { new Vector2(9f, -9f), new Vector2(-9f, -9f), new Vector2(9f, 9f), new Vector2(-9f, 9f) };
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject rivet = CreatePanel($"Rivet_{i}", outer.transform,
+                    anchors[i], anchors[i], new Vector2(0.5f, 0.5f),
+                    offsets[i], new Vector2(6f, 6f), rivetColor);
+                rivet.GetComponent<Image>().raycastTarget = false;
+            }
+        }
+
+        return outer;
+    }
+
+    private static void CreateBrassDivider(Transform parent, float yFromTop, float width)
+    {
+        GameObject div = CreatePanel("BrassDivider", parent,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, yFromTop), new Vector2(width, 2f), new Color(0.76f, 0.55f, 0.26f, 0.85f));
+        div.GetComponent<Image>().raycastTarget = false;
     }
 
     private static Button CreateUIButton(string name, Transform parent, TMP_FontAsset font, string label, Vector2 anchoredPos, Vector2 size, Color bgColor)
     {
         GameObject obj = CreatePanel(name, parent,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            anchoredPos, size, bgColor);
+            anchoredPos, size, new Color(0.13f, 0.07f, 0.04f, 1f));
+
+        GameObject plank = CreatePanel("WoodPlankFill", obj.transform,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, bgColor);
+        StretchFull(plank.GetComponent<RectTransform>(), 2.5f);
+
+        GameObject topHighlight = CreatePanel("BrassHighlight", plank.transform,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            Vector2.zero, new Vector2(0f, 2f), new Color(0.95f, 0.78f, 0.42f, 0.45f));
+        topHighlight.GetComponent<Image>().raycastTarget = false;
+
         Button btn = obj.AddComponent<Button>();
+        btn.targetGraphic = plank.GetComponent<Image>();
         ColorBlock cb = btn.colors;
-        cb.highlightedColor = Color.Lerp(bgColor, Color.white, 0.2f);
-        cb.pressedColor = Color.Lerp(bgColor, Color.black, 0.2f);
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(1.16f, 1.08f, 0.94f, 1f);
+        cb.pressedColor = new Color(0.76f, 0.70f, 0.62f, 1f);
+        cb.fadeDuration = 0.08f;
         btn.colors = cb;
         obj.AddComponent<UIButtonSfx>();
 
-        CreateTMPText("Label", obj.transform, font, label, 22, FontStyles.Bold, Color.white,
+        CreateTMPText("Label", obj.transform, font, label, 21, FontStyles.Bold, new Color(0.97f, 0.92f, 0.82f),
             TextAlignmentOptions.Center, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
         return btn;
@@ -2484,26 +2569,39 @@ public static class CrosshairClashBuilder
         rowRt.anchorMax = new Vector2(0.5f, 1f);
         rowRt.pivot = new Vector2(0.5f, 0.5f);
         rowRt.anchoredPosition = new Vector2(0f, yFromTop);
-        rowRt.sizeDelta = new Vector2(560f, 46f);
+        rowRt.sizeDelta = new Vector2(580f, 46f);
 
-        CreateTMPText("Label", row.transform, font, label, 21, FontStyles.Bold,
-            new Color(0.88f, 0.90f, 0.95f), TextAlignmentOptions.Left,
+        CreateTMPText("Label", row.transform, font, label, 20, FontStyles.Bold,
+            new Color(0.95f, 0.89f, 0.77f), TextAlignmentOptions.Left,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             Vector2.zero, new Vector2(240f, 40f));
 
         GameObject btnObj = CreatePanel("OptionButton", row.transform,
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            Vector2.zero, new Vector2(260f, 42f), btnColor);
+            Vector2.zero, new Vector2(276f, 42f), new Color(0.13f, 0.07f, 0.04f, 1f));
+
+        GameObject plank = CreatePanel("WoodPlankFill", btnObj.transform,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, btnColor);
+        StretchFull(plank.GetComponent<RectTransform>(), 2.5f);
+
+        GameObject topHighlight = CreatePanel("BrassHighlight", plank.transform,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            Vector2.zero, new Vector2(0f, 2f), new Color(0.95f, 0.78f, 0.42f, 0.45f));
+        topHighlight.GetComponent<Image>().raycastTarget = false;
 
         Button btn = btnObj.AddComponent<Button>();
+        btn.targetGraphic = plank.GetComponent<Image>();
         ColorBlock cb = btn.colors;
-        cb.highlightedColor = Color.Lerp(btnColor, Color.white, 0.22f);
-        cb.pressedColor = Color.Lerp(btnColor, Color.black, 0.22f);
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(1.16f, 1.08f, 0.94f, 1f);
+        cb.pressedColor = new Color(0.76f, 0.70f, 0.62f, 1f);
+        cb.fadeDuration = 0.08f;
         btn.colors = cb;
         btnObj.AddComponent<UIButtonSfx>();
 
-        valueText = CreateTMPText("ValueLabel", btnObj.transform, font, initialValue, 20, FontStyles.Bold,
-            Color.white, TextAlignmentOptions.Center,
+        valueText = CreateTMPText("ValueLabel", btnObj.transform, font, initialValue, 19, FontStyles.Bold,
+            new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Center,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
         return btn;
@@ -2652,8 +2750,7 @@ public static class CrosshairClashBuilder
         esObj.AddComponent<EventSystem>();
         esObj.AddComponent<InputSystemUIInputModule>();
 
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        TMP_FontAsset font = LoadWesternFont();
 
         // Root Canvas
         GameObject canvasObj = new GameObject("StartScreenCanvas");
@@ -2727,41 +2824,30 @@ public static class CrosshairClashBuilder
         Button quitBtn = CreateSpriteMenuButton("QuitButton", leftColumn.transform, quitSprite,
             new Vector2(0f, -118f), new Vector2(340f, 96f));
 
-        // 3. Settings Overlay Panel (centered slightly right of left menu)
-        GameObject settingsPanel = CreatePanel("SettingsPanel", canvasObj.transform,
+        // 3. Settings Overlay Panel (centered slightly right of left menu, Wild West timber/brass frame)
+        GameObject settingsPanel = CreateWesternPanel("SettingsPanel", canvasObj.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(240f, 0f), new Vector2(640f, 520f), new Color(0.11f, 0.08f, 0.06f, 0.94f));
+            new Vector2(240f, 0f), new Vector2(650f, 524f), 0.96f, true);
 
-        // Subtle inner card border
-        GameObject border = CreatePanel("SettingsBorder", settingsPanel.transform,
-            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.68f, 0.48f, 0.24f, 0.35f));
-        StretchFull(border.GetComponent<RectTransform>(), 0f);
-        border.GetComponent<Image>().raycastTarget = false;
-
-        GameObject innerCard = CreatePanel("SettingsInner", settingsPanel.transform,
-            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.08f, 0.06f, 0.05f, 0.97f));
-        StretchFull(innerCard.GetComponent<RectTransform>(), 3f);
-
-        CreateTMPText("SettingsTitle", innerCard.transform, font, "SETTINGS", 40, FontStyles.Bold,
-            new Color(0.96f, 0.84f, 0.56f), TextAlignmentOptions.Center,
+        CreateTMPText("SettingsTitle", settingsPanel.transform, font, "SETTINGS", 40, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.36f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -22f), new Vector2(460f, 52f));
+            new Vector2(0f, -20f), new Vector2(460f, 48f));
+        CreateBrassDivider(settingsPanel.transform, -72f, 520f);
 
-        Slider mainVolSlider = CreateSettingsSliderRow(innerCard.transform, font, "MAIN VOLUME", -105f,
+        Slider mainVolSlider = CreateSettingsSliderRow(settingsPanel.transform, font, "MAIN VOLUME", -114f,
             0f, 1f, GameSettings.DefaultMainVolume, "100%", out TextMeshProUGUI mainVolVal);
-        Slider soundVolSlider = CreateSettingsSliderRow(innerCard.transform, font, "SOUND VOLUME", -180f,
+        Slider soundVolSlider = CreateSettingsSliderRow(settingsPanel.transform, font, "SOUND VOLUME", -186f,
             0f, 1f, GameSettings.DefaultSoundVolume, "70%", out TextMeshProUGUI soundVolVal);
-        Slider sfxVolSlider = CreateSettingsSliderRow(innerCard.transform, font, "SFX VOLUME", -255f,
+        Slider sfxVolSlider = CreateSettingsSliderRow(settingsPanel.transform, font, "SFX VOLUME", -258f,
             0f, 1f, GameSettings.DefaultSfxVolume, "100%", out TextMeshProUGUI sfxVolVal);
-        Slider sensSlider = CreateSettingsSliderRow(innerCard.transform, font, "SENSITIVITY", -330f,
+        Slider sensSlider = CreateSettingsSliderRow(settingsPanel.transform, font, "SENSITIVITY", -330f,
             GameSettings.MinSensitivity, GameSettings.MaxSensitivity, GameSettings.DefaultMouseSensitivity, "0.16", out TextMeshProUGUI sensVal);
 
-        Button resetBtn = CreateUIButton("ResetSettingsButton", innerCard.transform, font, "RESET DEFAULTS",
-            new Vector2(-128f, -182f), new Vector2(220f, 50f), new Color(0.44f, 0.28f, 0.18f));
-        Button closeBtn = CreateUIButton("CloseSettingsButton", innerCard.transform, font, "CLOSE",
-            new Vector2(128f, -182f), new Vector2(220f, 50f), new Color(0.22f, 0.58f, 0.34f));
+        Button resetBtn = CreateUIButton("ResetSettingsButton", settingsPanel.transform, font, "RESET DEFAULTS",
+            new Vector2(-132f, -182f), new Vector2(236f, 50f), new Color(0.58f, 0.35f, 0.14f));
+        Button closeBtn = CreateUIButton("CloseSettingsButton", settingsPanel.transform, font, "CLOSE",
+            new Vector2(132f, -182f), new Vector2(236f, 50f), new Color(0.24f, 0.45f, 0.23f));
 
         settingsPanel.SetActive(false);
 
@@ -2939,13 +3025,13 @@ public static class CrosshairClashBuilder
         rowRt.anchoredPosition = new Vector2(0f, yFromTop);
         rowRt.sizeDelta = new Vector2(540f, 52f);
 
-        CreateTMPText("Label", row.transform, font, label, 21, FontStyles.Bold,
-            new Color(0.92f, 0.89f, 0.83f), TextAlignmentOptions.Left,
+        CreateTMPText("Label", row.transform, font, label, 20, FontStyles.Bold,
+            new Color(0.95f, 0.89f, 0.77f), TextAlignmentOptions.Left,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            Vector2.zero, new Vector2(200f, 40f));
+            Vector2.zero, new Vector2(205f, 40f));
 
-        valueText = CreateTMPText("Value", row.transform, font, initialText, 21, FontStyles.Bold,
-            new Color(0.96f, 0.84f, 0.56f), TextAlignmentOptions.Right,
+        valueText = CreateTMPText("Value", row.transform, font, initialText, 20, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.36f), TextAlignmentOptions.Right,
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
             Vector2.zero, new Vector2(82f, 40f));
 
@@ -2959,7 +3045,7 @@ public static class CrosshairClashBuilder
 
         GameObject bg = CreatePanel("Background", sliderObj.transform,
             new Vector2(0f, 0.25f), new Vector2(1f, 0.75f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.20f, 0.17f, 0.14f, 1f));
+            Vector2.zero, Vector2.zero, new Color(0.16f, 0.10f, 0.06f, 1f));
         StretchFull(bg.GetComponent<RectTransform>());
 
         GameObject fillArea = CreateUIObject("Fill Area", sliderObj.transform);
@@ -2971,7 +3057,7 @@ public static class CrosshairClashBuilder
 
         GameObject fill = CreatePanel("Fill", fillArea.transform,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.84f, 0.62f, 0.24f, 1f));
+            Vector2.zero, Vector2.zero, new Color(0.80f, 0.56f, 0.20f, 1f));
         StretchFull(fill.GetComponent<RectTransform>());
 
         GameObject handleArea = CreateUIObject("Handle Slide Area", sliderObj.transform);
@@ -2983,7 +3069,7 @@ public static class CrosshairClashBuilder
 
         GameObject handle = CreatePanel("Handle", handleArea.transform,
             new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(20f, 26f), new Color(0.97f, 0.88f, 0.64f, 1f));
+            Vector2.zero, new Vector2(20f, 28f), new Color(0.96f, 0.84f, 0.54f, 1f));
 
         Slider slider = sliderObj.AddComponent<Slider>();
         slider.fillRect = fill.GetComponent<RectTransform>();
@@ -3170,6 +3256,16 @@ public static class CrosshairClashBuilder
         if (wallBricksRoot == null || wallBricksRoot.transform.childCount < 12)
             throw new Exception("[Validation] Environment_WallBricks missing or has too few decorative brick clusters!");
 
+        TMP_FontAsset westernFont = LoadWesternFont();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (TextMeshProUGUI tmp in root.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (tmp.font != westernFont)
+                    throw new Exception($"[Validation] ShootingGame TMP text '{tmp.name}' is not using BouWeste SDF!");
+            }
+        }
+
         // 6. Build Settings check
         if (EditorBuildSettings.scenes.Length < 2 || !EditorBuildSettings.scenes[0].enabled ||
             EditorBuildSettings.scenes[0].path != StartScreenScenePath ||
@@ -3179,6 +3275,14 @@ public static class CrosshairClashBuilder
 
         // 7. StartScreen scene validation
         Scene startScene = EditorSceneManager.OpenScene(StartScreenScenePath, OpenSceneMode.Single);
+        foreach (GameObject root in startScene.GetRootGameObjects())
+        {
+            foreach (TextMeshProUGUI tmp in root.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (tmp.font != westernFont)
+                    throw new Exception($"[Validation] StartScreen TMP text '{tmp.name}' is not using BouWeste SDF!");
+            }
+        }
         foreach (GameObject root in startScene.GetRootGameObjects())
         {
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))

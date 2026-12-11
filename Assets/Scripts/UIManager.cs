@@ -274,19 +274,19 @@ public class UIManager : MonoBehaviour
         if (timerText == null) return;
         if (isInfinite || timeRemaining < 0f)
         {
-            timerText.text = "TIME: \u221E";
-            timerText.color = new Color(0.55f, 0.92f, 1f, 1f);
+            timerText.text = "TIME: INF";
+            timerText.color = new Color(0.45f, 0.86f, 0.84f, 1f);
             return;
         }
 
         int ceilSeconds = Mathf.CeilToInt(Mathf.Max(0f, timeRemaining));
         timerText.text = $"TIME: {ceilSeconds}s";
         if (ceilSeconds <= 5)
-            timerText.color = new Color(1f, 0.34f, 0.30f, 1f);
+            timerText.color = new Color(0.96f, 0.34f, 0.28f, 1f);
         else if (ceilSeconds <= 10)
-            timerText.color = new Color(1f, 0.78f, 0.24f, 1f);
+            timerText.color = new Color(0.98f, 0.78f, 0.28f, 1f);
         else
-            timerText.color = Color.white;
+            timerText.color = new Color(0.97f, 0.92f, 0.82f, 1f);
     }
 
     public void UpdateScore(int hits, int quota, int score)
@@ -308,9 +308,9 @@ public class UIManager : MonoBehaviour
                 healthSlider.value = max;
             }
             if (healthFillImage != null)
-                healthFillImage.color = new Color(0.28f, 0.88f, 0.96f);
+                healthFillImage.color = new Color(0.45f, 0.86f, 0.84f);
             if (healthValueText != null)
-                healthValueText.text = "\u221E / \u221E";
+                healthValueText.text = "INF / INF";
             return;
         }
 
@@ -340,15 +340,15 @@ public class UIManager : MonoBehaviour
         {
             if (ammoCurrentText != null)
             {
-                ammoCurrentText.text = "\u221E";
-                ammoCurrentText.color = new Color(0.45f, 0.95f, 1f);
+                ammoCurrentText.text = "INF";
+                ammoCurrentText.color = new Color(0.45f, 0.86f, 0.84f);
             }
             if (ammoReserveText != null)
-                ammoReserveText.text = "/ \u221E";
+                ammoReserveText.text = "/ INF";
             if (ammoStatusText != null)
             {
                 ammoStatusText.text = "INFINITE AMMO   [LMB] FIRE";
-                ammoStatusText.color = new Color(0.55f, 0.92f, 1f);
+                ammoStatusText.color = new Color(0.45f, 0.86f, 0.84f);
             }
             return;
         }
@@ -356,7 +356,7 @@ public class UIManager : MonoBehaviour
         if (ammoCurrentText != null)
         {
             ammoCurrentText.text = current.ToString();
-            ammoCurrentText.color = current <= 8 ? new Color(1f, 0.42f, 0.32f) : Color.white;
+            ammoCurrentText.color = current <= 8 ? new Color(0.96f, 0.42f, 0.30f) : new Color(0.97f, 0.92f, 0.82f);
         }
 
         if (ammoReserveText != null)
@@ -367,22 +367,22 @@ public class UIManager : MonoBehaviour
             if (isReloading)
             {
                 ammoStatusText.text = "RELOADING...";
-                ammoStatusText.color = new Color(1f, 0.8f, 0.25f);
+                ammoStatusText.color = new Color(0.98f, 0.78f, 0.28f);
             }
             else if (current == 0 && reserve == 0)
             {
                 ammoStatusText.text = "OUT OF AMMO - FIND CRATES";
-                ammoStatusText.color = new Color(1f, 0.35f, 0.3f);
+                ammoStatusText.color = new Color(0.96f, 0.36f, 0.28f);
             }
             else if (current <= 8 && reserve > 0)
             {
                 ammoStatusText.text = "PRESS [R] TO RELOAD";
-                ammoStatusText.color = new Color(1f, 0.78f, 0.28f);
+                ammoStatusText.color = new Color(0.98f, 0.76f, 0.28f);
             }
             else
             {
                 ammoStatusText.text = "[LMB] FIRE   [R] RELOAD";
-                ammoStatusText.color = new Color(0.76f, 0.8f, 0.85f);
+                ammoStatusText.color = new Color(0.80f, 0.72f, 0.58f);
             }
         }
     }
@@ -723,7 +723,7 @@ public class UIManager : MonoBehaviour
         if (resultsTitleText != null)
         {
             resultsTitleText.text = won ? "MISSION COMPLETE" : "SESSION TERMINATED";
-            resultsTitleText.color = won ? new Color(0.28f, 0.92f, 0.52f) : new Color(1f, 0.36f, 0.32f);
+            resultsTitleText.color = won ? new Color(0.96f, 0.80f, 0.34f) : new Color(0.94f, 0.36f, 0.28f);
         }
 
         if (resultsSubtitleText != null)
@@ -742,7 +742,7 @@ public class UIManager : MonoBehaviour
             statsAccuracyText.text = $"{accuracyPercent:F1}%";
 
         if (statsTimeText != null)
-            statsTimeText.text = (timeRemaining < 0f || GameSettings.InfiniteTime) ? "\u221E" : $"{timeRemaining:F1}s";
+            statsTimeText.text = (timeRemaining < 0f || GameSettings.InfiniteTime) ? "INF" : $"{timeRemaining:F1}s";
     }
 
     public void HideResults()
