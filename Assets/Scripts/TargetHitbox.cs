@@ -9,11 +9,11 @@ public class TargetHitbox : MonoBehaviour
     public bool isHead;
     public bool isShield;
 
-    public void RegisterHit(Vector3 hitPoint, Vector3 hitNormal)
+    public void RegisterHit(Vector3 hitPoint, Vector3 hitNormal, float damageOverride = -1f, bool breakShieldInstant = false)
     {
         if (ownerTarget != null)
         {
-            ownerTarget.TakeHit(isHead && !isShield, hitPoint, hitNormal);
+            ownerTarget.TakeHit(isHead && !isShield, hitPoint, hitNormal, damageOverride, breakShieldInstant);
         }
     }
 }

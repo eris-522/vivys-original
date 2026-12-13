@@ -13,6 +13,23 @@ public class UIManager : MonoBehaviour
     public TextMeshProUGUI timerText;
     public TextMeshProUGUI hitsText;
     public TextMeshProUGUI scoreText;
+    public TextMeshProUGUI modeStageBadgeText;
+
+    [Header("Weapon Hotbar & Stance HUD")]
+    public Image[] weaponSlotBackgrounds;
+    public TextMeshProUGUI[] weaponSlotLabels;
+    public GameObject stanceBadgeRoot;
+    public TextMeshProUGUI stanceBadgeText;
+
+    [Header("Mode Selection & Stage Banner")]
+    public GameObject modeSelectPanel;
+    public Button progressionModeButton;
+    public Button freeplayModeButton;
+    public Button modeSelectMainMenuButton;
+    public GameObject stageBannerPanel;
+    public TextMeshProUGUI stageBannerTitleText;
+    public TextMeshProUGUI stageBannerSubtitleText;
+    public TextMeshProUGUI stageBannerUnlockText;
 
     [Header("Health HUD (Bottom-Left)")]
     public Slider healthSlider;
@@ -65,10 +82,13 @@ public class UIManager : MonoBehaviour
     public TextMeshProUGUI statsAccuracyText;
     public TextMeshProUGUI statsTimeText;
     public Button playAgainButton;
+    public TextMeshProUGUI playAgainButtonLabel;
+    public Button resultsChangeModeButton;
     public Button resultsMainMenuButton;
     public Button resumeButton;
     public Button pauseDifficultyButton;
     public Button pauseSettingsButton;
+    public Button pauseChangeModeButton;
     public Button pauseRestartButton;
     public Button pauseMainMenuButton;
 
@@ -94,6 +114,7 @@ public class UIManager : MonoBehaviour
 
     private float currentBloom;
     private bool isMovingSpread;
+    private bool isCrouchingSpread;
     private float hitMarkerTimer;
     private float hitMarkerDuration = 0.16f;
     private float scorePopupTimer;
@@ -102,6 +123,8 @@ public class UIManager : MonoBehaviour
     private float pickupToastTimer;
     private float pickupToastDuration = 1.4f;
     private float damageFlashAlpha;
+    private float ammoCurrentDefaultFontSize = 40f;
+    private float ammoStatusDefaultFontSize = 14f;
 
     void Awake()
     {
@@ -117,6 +140,12 @@ public class UIManager : MonoBehaviour
 
         if (scorePopupText != null)
             scorePopupStartPos = scorePopupText.rectTransform.anchoredPosition;
+
+        if (ammoCurrentText != null)
+            ammoCurrentDefaultFontSize = ammoCurrentText.fontSize;
+
+        if (ammoStatusText != null)
+            ammoStatusDefaultFontSize = ammoStatusText.fontSize;
     }
 
     void Start()
@@ -124,7 +153,37 @@ public class UIManager : MonoBehaviour
         if (playAgainButton != null)
         {
             playAgainButton.onClick.RemoveAllListeners();
-            playAgainButton.onClick.AddListener(() => GameManager.Instance?.StartNewRound());
+            playAgainButton.onClick.AddListener(() => GameManager.Instance?.HandlePrimaryReplayAction());
+        }
+
+        if (progressionModeButton != null)
+        {
+            progressionModeButton.onClick.RemoveAllListeners();
+            progressionModeButton.onClick.AddListener(() => GameManager.Instance?.StartProgressionMode());
+        }
+
+        if (freeplayModeButton != null)
+        {
+            freeplayModeButton.onClick.RemoveAllListeners();
+            freeplayModeButton.onClick.AddListener(() => GameManager.Instance?.StartFreeplayMode());
+        }
+
+        if (modeSelectMainMenuButton != null)
+        {
+            modeSelectMainMenuButton.onClick.RemoveAllListeners();
+            modeSelectMainMenuButton.onClick.AddListener(() => GameManager.Instance?.ReturnToStartScreen());
+        }
+
+        if (pauseChangeModeButton != null)
+        {
+            pauseChangeModeButton.onClick.RemoveAllListeners();
+            pauseChangeModeButton.onClick.AddListener(() => GameManager.Instance?.OpenModeSelectionFromMenu());
+        }
+
+        if (resultsChangeModeButton != null)
+        {
+            resultsChangeModeButton.onClick.RemoveAllListeners();
+            resultsChangeModeButton.onClick.AddListener(() => GameManager.Instance?.OpenModeSelectionFromMenu());
         }
 
         if (resumeButton != null)
@@ -191,6 +250,8 @@ public class UIManager : MonoBehaviour
         if (scorePopupText != null) scorePopupText.gameObject.SetActive(false);
         if (pickupToastText != null) pickupToastText.gameObject.SetActive(false);
         if (reloadBarRoot != null) reloadBarRoot.SetActive(false);
+        if (stanceBadgeRoot != null) stanceBadgeRoot.SetActive(false);
+        if (stageBannerPanel != null) stageBannerPanel.SetActive(false);
         if (damageVignette != null) SetImageAlpha(damageVignette, 0f);
     }
 
@@ -208,7 +269,8 @@ public class UIManager : MonoBehaviour
         if (currentBloom > 0f)
             currentBloom = Mathf.Max(0f, currentBloom - bloomDecaySpeed * Time.unscaledDeltaTime);
 
-        float gap = baseCrosshairGap + (isMovingSpread ? moveSpreadBonus : 0f) + currentBloom;
+        float crouchBonus = isCrouchingSpread ? -3.5f : 0f;
+        float gap = Mathf.Max(4f, baseCrosshairGap + crouchBonus + (isMovingSpread ? moveSpreadBonus : 0f) + currentBloom);
         if (crosshairTop != null) crosshairTop.anchoredPosition = new Vector2(0f, gap);
         if (crosshairBottom != null) crosshairBottom.anchoredPosition = new Vector2(0f, -gap);
         if (crosshairLeft != null) crosshairLeft.anchoredPosition = new Vector2(-gap, 0f);
@@ -336,6 +398,54 @@ public class UIManager : MonoBehaviour
 
     public void UpdateAmmo(int current, int reserve, bool isReloading, bool isInfinite = false)
     {
+        UpdateWeaponAmmo(WeaponController.WeaponType.Rifle, current, reserve, isReloading, isInfinite);
+    }
+
+    public void UpdateWeaponAmmo(WeaponController.WeaponType weaponType, int current, int reserve, bool isReloading, bool isInfinite = false)
+    {
+        if (ammoStatusText != null)
+        {
+            ammoStatusText.textWrappingMode = TextWrappingModes.NoWrap;
+            ammoStatusText.enableAutoSizing = true;
+            ammoStatusText.fontSizeMin = 8.5f;
+            ammoStatusText.fontSizeMax = ammoStatusDefaultFontSize;
+        }
+
+        if (weaponType == WeaponController.WeaponType.Knife)
+        {
+            if (ammoCurrentText != null)
+            {
+                ammoCurrentText.text = "MELEE";
+                ammoCurrentText.color = new Color(0.96f, 0.80f, 0.34f);
+                ammoCurrentText.textWrappingMode = TextWrappingModes.NoWrap;
+                ammoCurrentText.enableAutoSizing = true;
+                ammoCurrentText.fontSizeMin = 11f;
+                ammoCurrentText.fontSizeMax = Mathf.Min(ammoCurrentDefaultFontSize * 0.56f, 22f);
+            }
+            if (ammoReserveText != null)
+            {
+                ammoReserveText.text = "KNIFE";
+                ammoReserveText.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+            if (ammoStatusText != null)
+            {
+                ammoStatusText.text = "[LMB] SLASH  [RMB] HEAVY  [F] SPIN";
+                ammoStatusText.color = new Color(0.90f, 0.83f, 0.68f);
+            }
+            return;
+        }
+
+        if (ammoCurrentText != null)
+        {
+            ammoCurrentText.enableAutoSizing = false;
+            ammoCurrentText.fontSize = ammoCurrentDefaultFontSize;
+            ammoCurrentText.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+        if (ammoReserveText != null)
+            ammoReserveText.textWrappingMode = TextWrappingModes.NoWrap;
+
+        string inspectHint = weaponType == WeaponController.WeaponType.Revolver ? "  [F] SPIN" : "  [F] INSPECT";
+
         if (isInfinite)
         {
             if (ammoCurrentText != null)
@@ -347,16 +457,18 @@ public class UIManager : MonoBehaviour
                 ammoReserveText.text = "/ INF";
             if (ammoStatusText != null)
             {
-                ammoStatusText.text = "INFINITE AMMO   [LMB] FIRE";
+                ammoStatusText.text = $"INFINITE AMMO  [LMB] FIRE{inspectHint}";
                 ammoStatusText.color = new Color(0.45f, 0.86f, 0.84f);
             }
             return;
         }
 
+        int lowThreshold = weaponType == WeaponController.WeaponType.Revolver ? 2 : 8;
+
         if (ammoCurrentText != null)
         {
             ammoCurrentText.text = current.ToString();
-            ammoCurrentText.color = current <= 8 ? new Color(0.96f, 0.42f, 0.30f) : new Color(0.97f, 0.92f, 0.82f);
+            ammoCurrentText.color = current <= lowThreshold ? new Color(0.96f, 0.42f, 0.30f) : new Color(0.97f, 0.92f, 0.82f);
         }
 
         if (ammoReserveText != null)
@@ -374,17 +486,99 @@ public class UIManager : MonoBehaviour
                 ammoStatusText.text = "OUT OF AMMO - FIND CRATES";
                 ammoStatusText.color = new Color(0.96f, 0.36f, 0.28f);
             }
-            else if (current <= 8 && reserve > 0)
+            else if (current <= lowThreshold && reserve > 0)
             {
                 ammoStatusText.text = "PRESS [R] TO RELOAD";
                 ammoStatusText.color = new Color(0.98f, 0.76f, 0.28f);
             }
             else
             {
-                ammoStatusText.text = "[LMB] FIRE   [R] RELOAD";
+                ammoStatusText.text = $"[LMB] FIRE  [R] RELOAD{inspectHint}";
                 ammoStatusText.color = new Color(0.80f, 0.72f, 0.58f);
             }
         }
+    }
+
+    public void UpdateWeaponSlots(WeaponController.WeaponType active, bool rifleUnlocked, bool revolverUnlocked, bool knifeUnlocked)
+    {
+        if (weaponSlotBackgrounds == null || weaponSlotLabels == null) return;
+
+        bool[] unlocked = { rifleUnlocked, revolverUnlocked, knifeUnlocked };
+        string[] baseNames = { "[1] RIFLE", "[2] REVOLVER", "[3] KNIFE" };
+
+        Color activeBg = new Color(0.76f, 0.52f, 0.16f, 0.95f);
+        Color readyBg = new Color(0.18f, 0.12f, 0.08f, 0.88f);
+        Color lockedBg = new Color(0.10f, 0.07f, 0.05f, 0.65f);
+
+        Color activeText = new Color(1f, 0.96f, 0.82f, 1f);
+        Color readyText = new Color(0.84f, 0.76f, 0.60f, 1f);
+        Color lockedText = new Color(0.45f, 0.38f, 0.30f, 0.85f);
+
+        int count = Mathf.Min(3, Mathf.Min(weaponSlotBackgrounds.Length, weaponSlotLabels.Length));
+        for (int i = 0; i < count; i++)
+        {
+            bool isUnl = unlocked[i];
+            bool isSel = (int)active == i;
+            if (weaponSlotBackgrounds[i] != null)
+                weaponSlotBackgrounds[i].color = !isUnl ? lockedBg : (isSel ? activeBg : readyBg);
+            if (weaponSlotLabels[i] != null)
+            {
+                weaponSlotLabels[i].text = isUnl ? baseNames[i] : $"{baseNames[i]} LOCKED";
+                weaponSlotLabels[i].color = !isUnl ? lockedText : (isSel ? activeText : readyText);
+            }
+        }
+    }
+
+    public void SetStance(bool isCrouching, bool isSliding)
+    {
+        if (stanceBadgeRoot == null) return;
+        bool visible = isCrouching || isSliding;
+        stanceBadgeRoot.SetActive(visible);
+        if (visible && stanceBadgeText != null)
+        {
+            stanceBadgeText.text = isSliding ? "SLIDING" : "CROUCHING";
+            stanceBadgeText.color = isSliding ? new Color(1f, 0.82f, 0.25f) : new Color(0.90f, 0.84f, 0.70f);
+        }
+    }
+
+    public void SetCrouchingSpread(bool isCrouching)
+    {
+        isCrouchingSpread = isCrouching;
+    }
+
+    public void SetModeSelectVisible(bool visible)
+    {
+        if (modeSelectPanel != null)
+            modeSelectPanel.SetActive(visible);
+    }
+
+    public void UpdateModeAndStage(bool isProgression, int stage, int difficulty)
+    {
+        if (modeStageBadgeText != null)
+        {
+            modeStageBadgeText.text = isProgression
+                ? $"PROGRESSION  |  STAGE {stage} / {GameSettings.ProgressionMaxStage}  (DIFF {difficulty})"
+                : $"FREEPLAY  |  DIFFICULTY {difficulty}";
+            modeStageBadgeText.color = isProgression ? new Color(0.98f, 0.80f, 0.34f) : new Color(0.45f, 0.86f, 0.84f);
+        }
+
+        if (pauseDifficultyButton != null)
+            pauseDifficultyButton.interactable = !isProgression;
+    }
+
+    public void ShowStageBanner(string title, string subtitle, string unlockNotice)
+    {
+        if (stageBannerPanel == null) return;
+        stageBannerPanel.SetActive(true);
+        if (stageBannerTitleText != null) stageBannerTitleText.text = title;
+        if (stageBannerSubtitleText != null) stageBannerSubtitleText.text = subtitle;
+        if (stageBannerUnlockText != null) stageBannerUnlockText.text = unlockNotice;
+    }
+
+    public void HideStageBanner()
+    {
+        if (stageBannerPanel != null)
+            stageBannerPanel.SetActive(false);
     }
 
     public void SetReloadProgress(float normalized01, bool visible)
@@ -715,16 +909,23 @@ public class UIManager : MonoBehaviour
         int headshots,
         int score,
         float accuracyPercent,
-        float timeRemaining)
+        float timeRemaining,
+        string customTitle = null,
+        string primaryButtonText = "PLAY AGAIN")
     {
         if (resultsPanel != null)
             resultsPanel.SetActive(true);
 
         if (resultsTitleText != null)
         {
-            resultsTitleText.text = won ? "MISSION COMPLETE" : "SESSION TERMINATED";
+            resultsTitleText.text = string.IsNullOrEmpty(customTitle)
+                ? (won ? "MISSION COMPLETE" : "SESSION TERMINATED")
+                : customTitle;
             resultsTitleText.color = won ? new Color(0.96f, 0.80f, 0.34f) : new Color(0.94f, 0.36f, 0.28f);
         }
+
+        if (playAgainButtonLabel != null)
+            playAgainButtonLabel.text = primaryButtonText;
 
         if (resultsSubtitleText != null)
             resultsSubtitleText.text = reason;
@@ -742,7 +943,7 @@ public class UIManager : MonoBehaviour
             statsAccuracyText.text = $"{accuracyPercent:F1}%";
 
         if (statsTimeText != null)
-            statsTimeText.text = (timeRemaining < 0f || GameSettings.InfiniteTime) ? "INF" : $"{timeRemaining:F1}s";
+            statsTimeText.text = (timeRemaining < 0f || GameSettings.EffectiveInfiniteTime) ? "INF" : $"{timeRemaining:F1}s";
     }
 
     public void HideResults()

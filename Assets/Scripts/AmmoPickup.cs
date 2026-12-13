@@ -63,7 +63,10 @@ public class AmmoPickup : MonoBehaviour
         if (weapon != null && weapon.AddReserveAmmo(ammoAmount))
         {
             AudioManager.Instance?.PlayAmmoPickup();
-            UIManager.Instance?.ShowPickupToast($"+{ammoAmount} RESERVE AMMO");
+            string msg = weapon.IsWeaponUnlocked(WeaponController.WeaponType.Revolver)
+                ? $"+{ammoAmount} RIFLE / +6 REVOLVER"
+                : $"+{ammoAmount} RESERVE AMMO";
+            UIManager.Instance?.ShowPickupToast(msg);
             respawnTimer = respawnTime;
             SetAvailable(false);
         }

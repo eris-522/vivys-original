@@ -2,10 +2,20 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Persists and applies player audio and mouse sensitivity preferences via PlayerPrefs.
+/// Persists and applies player audio and mouse sensitivity preferences via PlayerPrefs,
+/// and tracks session mode state for Progression vs. Freeplay.
 /// </summary>
 public static class GameSettings
 {
+    public enum GameMode
+    {
+        Freeplay = 0,
+        Progression = 1
+    }
+
+    public const int ProgressionMaxStage = 4;
+    public const int ProgressionTargetsPerStage = 10;
+
     public const float DefaultMainVolume = 1.0f;
     public const float DefaultSoundVolume = 0.7f;
     public const float DefaultSfxVolume = 1.0f;
@@ -42,6 +52,34 @@ public static class GameSettings
     private static int enemyQuota;
 
     public static event Action OnSettingsChanged;
+
+    private static GameMode activeGameMode = GameMode.Freeplay;
+    private static int progressionStage = 1;
+
+    /// <summary>
+    /// Current session mode chosen after pressing Play (Freeplay vs. Progression).
+    /// </summary>
+    public static GameMode ActiveGameMode
+    {
+        get => activeGameMode;
+        set => activeGameMode = value;
+    }
+
+    /// <summary>
+    /// Current stage (1..4) when playing Progression mode.
+    /// </summary>
+    public static int ProgressionStage
+    {
+        get => progressionStage;
+        set => progressionStage = Mathf.Clamp(value, 1, ProgressionMaxStage);
+    }
+
+    public static bool IsProgression => activeGameMode == GameMode.Progression;
+    public static int EffectiveDifficulty => IsProgression ? Mathf.Clamp(progressionStage, 1, ProgressionMaxStage) : Difficulty;
+    public static bool EffectiveInfiniteAmmo => !IsProgression && InfiniteAmmo;
+    public static bool EffectiveInfiniteLife => !IsProgression && InfiniteLife;
+    public static bool EffectiveInfiniteTime => !IsProgression && InfiniteTime;
+    public static int EffectiveEnemyQuota => IsProgression ? ProgressionTargetsPerStage : EnemyQuota;
 
     public static float MainVolume
     {
@@ -197,10 +235,27 @@ public static class GameSettings
     public static float GetRecommendedRoundDuration()
     {
         EnsureLoaded();
-        int tier = Mathf.Clamp(enemyQuota / 10, 1, 3);
+        return GetRecommendedRoundDurationFor(EffectiveDifficulty, EffectiveEnemyQuota);
+    }
+
+    public static float GetRecommendedRoundDurationFor(int diff, int quota)
+    {
+        int tier = Mathf.Clamp(quota / 10, 1, 3);
         float baseTime = 30f + (tier - 1) * 25f;
-        float diffBonus = difficulty == 3 ? tier * 10f : (difficulty == 4 ? tier * 15f : 0f);
+        float diffBonus = diff == 3 ? tier * 10f : (diff == 4 ? tier * 15f : 0f);
         return baseTime + diffBonus;
+    }
+
+    public static string GetProgressionUnlockSummary(int stage)
+    {
+        return stage switch
+        {
+            1 => "RIFLE ONLY [1]",
+            2 => "NEW WEAPON UNLOCKED: KNIFE [3]",
+            3 => "NEW WEAPON UNLOCKED: REVOLVER [2]",
+            4 => "FINAL STAGE — FULL ARSENAL DEPLOYED",
+            _ => "RIFLE ONLY [1]"
+        };
     }
 
     public static string GetDifficultyDescription(int diff)

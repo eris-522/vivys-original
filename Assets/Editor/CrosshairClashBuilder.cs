@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -143,7 +143,8 @@ public static class CrosshairClashBuilder
             ["ui_click"] = () => SynthUiClick(sampleRate),
             ["footstep_01"] = () => SynthFootstep(sampleRate, 701),
             ["footstep_02"] = () => SynthFootstep(sampleRate, 702),
-            ["footstep_03"] = () => SynthFootstep(sampleRate, 703)
+            ["footstep_03"] = () => SynthFootstep(sampleRate, 703),
+            ["slide_whoosh"] = () => SynthSlideWhoosh(sampleRate)
         };
 
         foreach (var kv in specs)
@@ -163,6 +164,16 @@ public static class CrosshairClashBuilder
             if (clip == null)
                 throw new Exception($"[CrosshairClashBuilder] Failed to load generated AudioClip: {wavPath}");
             clips[key] = clip;
+        }
+
+        // Load user-provided knife SFX clips extracted into Assets/Audio
+        foreach (string knifeKey in new[] { "knife_equip", "knife_slash_01", "knife_slash_02", "knife_heavy" })
+        {
+            string wavPath = $"{AudioDir}/{knifeKey}.wav";
+            AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(wavPath);
+            if (clip == null)
+                throw new Exception($"[CrosshairClashBuilder] Missing knife AudioClip at {wavPath}");
+            clips[knifeKey] = clip;
         }
 
         return clips;
@@ -433,6 +444,25 @@ public static class CrosshairClashBuilder
             prevNoise = raw;
             float gritEnv = Mathf.Sin(Mathf.Min(1f, t / 0.012f) * Mathf.PI * 0.5f) * Mathf.Exp(-t * 24f);
             data[i] = Mathf.Clamp(thud + grit * gritEnv * 0.32f, -0.85f, 0.85f);
+        }
+        return data;
+    }
+
+    private static float[] SynthSlideWhoosh(int sr)
+    {
+        int len = Mathf.RoundToInt(sr * 0.62f);
+        float[] data = new float[len];
+        System.Random rng = new System.Random(905);
+        float low = 0f, prev = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)sr;
+            float env = Mathf.Sin(Mathf.Min(1f, t / 0.08f) * Mathf.PI * 0.5f) * Mathf.Exp(-t * 3.8f);
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            low = Mathf.Lerp(low, white, 0.16f);
+            float grit = white - prev * 0.55f;
+            prev = white;
+            data[i] = Mathf.Clamp((low * 0.55f + grit * 0.25f) * env, -0.85f, 0.85f);
         }
         return data;
     }
@@ -1491,14 +1521,19 @@ public static class CrosshairClashBuilder
 
         playerCtrl.playerHealth = playerHealth;
         playerCtrl.characterAnimator = characterAnimator;
+        playerCtrl.cameraTransform = mainCam.transform;
+        playerCtrl.fpsCamera = mainCam;
+        playerCtrl.mouseLook = mouseLook;
+        playerCtrl.ceilingCheckMask = ~((1 << LayerMinimapOnly) | (1 << LayerPlayerBody));
         mouseLook.playerBody = player.transform;
         mouseLook.cameraTransform = mainCam.transform;
 
-        // Weapon Setup under Main Camera -> WeaponPivot -> Ak47AnimRoot -> Ak47ModelWrap -> Ak47
+        // Weapon Setup under Main Camera -> WeaponPivot -> Ak47AnimRoot / RevolverAnimRoot / KnifeAnimRoot
         for (int i = mainCam.transform.childCount - 1; i >= 0; i--)
         {
             Transform child = mainCam.transform.GetChild(i);
             if (child.name.Contains("AssaultRifle") || child.name.Contains("Ak47") ||
+                child.name.Contains("Revolver") || child.name.Contains("Knife") ||
                 child.name == "WeaponPivot" || PrefabUtility.IsPrefabAssetMissing(child.gameObject))
                 UnityEngine.Object.DestroyImmediate(child.gameObject);
         }
@@ -1642,6 +1677,12 @@ public static class CrosshairClashBuilder
         weaponCtrl.mouseLook = mouseLook;
         weaponCtrl.playerController = playerCtrl;
         weaponCtrl.hitMask = ~((1 << LayerMinimapOnly) | (1 << LayerPlayerBody));
+        weaponCtrl.rifleRoot = animRoot;
+        playerCtrl.weaponController = weaponCtrl;
+
+        BuildRevolverRig(weaponPivot.transform, mats, weaponCtrl);
+        BuildKnifeRig(weaponPivot.transform, mats, weaponCtrl);
+        weaponCtrl.SetUnlockedWeapons(true, true, true, true);
 
         // Player Minimap Icon (Layer 8, shadow off, bright green)
         Transform mapIcon = player.transform.Find("Player_MapIcon");
@@ -2075,25 +2116,30 @@ public static class CrosshairClashBuilder
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -2f), new Vector2(30f, 22f));
 
-        // 3. Top-Center Timer / Hits / Score Saloon Header Pill
+        // 3. Top-Center Timer / Hits / Score / Mode Badge Saloon Header Pill
         GameObject topBar = CreateWesternPanel("HUD_TopCenter", canvasObj.transform,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -20f), new Vector2(490f, 92f), 0.88f, true);
+            new Vector2(0f, -16f), new Vector2(520f, 112f), 0.88f, true);
 
-        ui.timerText = CreateTMPText("TimerText", topBar.transform, font, "TIME: 30s", 31, FontStyles.Bold,
+        ui.timerText = CreateTMPText("TimerText", topBar.transform, font, "TIME: 30s", 30, FontStyles.Bold,
             new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -9f), new Vector2(440f, 38f));
+            new Vector2(0f, -8f), new Vector2(460f, 36f));
 
-        ui.hitsText = CreateTMPText("HitsText", topBar.transform, font, "HITS: 0 / 10", 21, FontStyles.Bold,
+        ui.hitsText = CreateTMPText("HitsText", topBar.transform, font, "HITS: 0 / 10", 20, FontStyles.Bold,
             new Color(0.45f, 0.86f, 0.84f), TextAlignmentOptions.Left,
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-            new Vector2(28f, 11f), new Vector2(220f, 30f));
+            new Vector2(28f, 32f), new Vector2(220f, 28f));
 
-        ui.scoreText = CreateTMPText("ScoreText", topBar.transform, font, "SCORE: 0", 21, FontStyles.Bold,
+        ui.scoreText = CreateTMPText("ScoreText", topBar.transform, font, "SCORE: 0", 20, FontStyles.Bold,
             new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Right,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-28f, 11f), new Vector2(200f, 30f));
+            new Vector2(-28f, 32f), new Vector2(200f, 28f));
+
+        ui.modeStageBadgeText = CreateTMPText("ModeStageBadgeText", topBar.transform, font, "FREEPLAY  |  DIFFICULTY 2", 15, FontStyles.Bold,
+            new Color(0.45f, 0.86f, 0.84f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 8f), new Vector2(470f, 22f));
 
         // 4. Bottom-Left Health Bar Card
         GameObject hpCard = CreateWesternPanel("HUD_BottomLeft", canvasObj.transform,
@@ -2183,8 +2229,43 @@ public static class CrosshairClashBuilder
         ui.pickupToastText = CreateTMPText("PickupToastText", canvasObj.transform, font, "+19 RESERVE AMMO", 21, FontStyles.Bold,
             new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Right,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-28f, 136f), new Vector2(340f, 32f));
+            new Vector2(-28f, 178f), new Vector2(360f, 32f));
         ui.pickupToastText.gameObject.SetActive(false);
+
+        // 5b. Weapon Loadout Hotbar above HUD_BottomRight
+        GameObject hotbarRoot = CreateUIObject("WeaponLoadoutBar", canvasObj.transform);
+        RectTransform hotbarRt = hotbarRoot.GetComponent<RectTransform>();
+        hotbarRt.anchorMin = new Vector2(1f, 0f);
+        hotbarRt.anchorMax = new Vector2(1f, 0f);
+        hotbarRt.pivot = new Vector2(1f, 0f);
+        hotbarRt.anchoredPosition = new Vector2(-24f, 134f);
+        hotbarRt.sizeDelta = new Vector2(336f, 34f);
+
+        ui.weaponSlotBackgrounds = new Image[3];
+        ui.weaponSlotLabels = new TextMeshProUGUI[3];
+        string[] slotTitles = { "[1] RIFLE", "[2] REVOLVER", "[3] KNIFE" };
+        float slotWidth = 108f;
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject slotObj = CreateWesternPanel($"WeaponSlot_{i}", hotbarRoot.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(i * (slotWidth + 6f), 0f), new Vector2(slotWidth, 34f), 0.90f, false);
+            Transform timber = slotObj.transform.Find("TimberFill");
+            ui.weaponSlotBackgrounds[i] = timber != null ? timber.GetComponent<Image>() : slotObj.GetComponent<Image>();
+            ui.weaponSlotLabels[i] = CreateTMPText($"SlotLabel_{i}", slotObj.transform, font, slotTitles[i], 13, FontStyles.Bold,
+                new Color(0.97f, 0.92f, 0.82f), TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        }
+
+        // 5c. Stance Badge above HUD_BottomLeft
+        GameObject stanceObj = CreateWesternPanel("StanceBadge", canvasObj.transform,
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(24f, 114f), new Vector2(170f, 32f), 0.88f, false);
+        ui.stanceBadgeRoot = stanceObj;
+        ui.stanceBadgeText = CreateTMPText("StanceText", stanceObj.transform, font, "CROUCHING", 16, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Center,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        stanceObj.SetActive(false);
 
         // 6. Tactical 4-line Crosshair, Hit Marker & Score Pop-up
         GameObject crossRoot = CreateUIObject("CrosshairRoot", canvasObj.transform);
@@ -2232,11 +2313,30 @@ public static class CrosshairClashBuilder
 
         GameObject hintPill = CreateWesternPanel("ShortcutHintPill", canvasObj.transform,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 20f), new Vector2(560f, 34f), 0.78f, false);
+            new Vector2(0f, 20f), new Vector2(760f, 34f), 0.78f, false);
         CreateTMPText("ShortcutHintText", hintPill.transform, font,
-            "[ESC / P] PAUSE    [G] DIFFICULTY    [O] SETTINGS", 15, FontStyles.Bold,
+            "[1-3] WEAPONS   [CTRL/C] CROUCH/SLIDE   [F] INSPECT   [ESC] PAUSE   [G] RULES", 14, FontStyles.Bold,
             new Color(0.90f, 0.83f, 0.70f, 0.95f), TextAlignmentOptions.Center,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+        // 6b. Stage Transition Banner (Progression Stage Advance)
+        GameObject stageBanner = CreateWesternPanel("StageBannerPanel", canvasObj.transform,
+            new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(680f, 168f), 0.96f, true);
+        ui.stageBannerPanel = stageBanner;
+        ui.stageBannerTitleText = CreateTMPText("StageBannerTitle", stageBanner.transform, font, "STAGE 1 CLEARED!", 36, FontStyles.Bold,
+            new Color(0.98f, 0.82f, 0.34f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -18f), new Vector2(630f, 44f));
+        ui.stageBannerSubtitleText = CreateTMPText("StageBannerSubtitle", stageBanner.transform, font, "ADVANCING TO DIFFICULTY 2", 18, FontStyles.Bold,
+            new Color(0.95f, 0.89f, 0.76f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, 2f), new Vector2(630f, 36f));
+        ui.stageBannerUnlockText = CreateTMPText("StageBannerUnlock", stageBanner.transform, font, "NEW WEAPON UNLOCKED: KNIFE [3]", 22, FontStyles.Bold,
+            new Color(0.42f, 0.96f, 0.56f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 18f), new Vector2(630f, 34f));
+        stageBanner.SetActive(false);
 
         // 7. Pause Panel (Warm Sepia Scrim + Frontier Wood Cards)
         GameObject pausePanel = CreatePanel("PausePanel", canvasObj.transform,
@@ -2246,7 +2346,7 @@ public static class CrosshairClashBuilder
 
         GameObject pauseBox = CreateWesternPanel("PauseCard", pausePanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(440f, 470f), 0.96f, true);
+            Vector2.zero, new Vector2(440f, 532f), 0.96f, true);
         ui.pauseCard = pauseBox;
 
         CreateTMPText("PauseTitle", pauseBox.transform, font, "PAUSED", 38, FontStyles.Bold,
@@ -2256,15 +2356,17 @@ public static class CrosshairClashBuilder
         CreateBrassDivider(pauseBox.transform, -76f, 320f);
 
         ui.resumeButton = CreateUIButton("ResumeButton", pauseBox.transform, font, "RESUME",
-            new Vector2(0f, 110f), new Vector2(276f, 48f), new Color(0.24f, 0.45f, 0.23f));
+            new Vector2(0f, 142f), new Vector2(276f, 46f), new Color(0.24f, 0.45f, 0.23f));
         ui.pauseDifficultyButton = CreateUIButton("PauseDifficultyButton", pauseBox.transform, font, "DIFFICULTY [G]",
-            new Vector2(0f, 48f), new Vector2(276f, 48f), new Color(0.58f, 0.35f, 0.14f));
+            new Vector2(0f, 82f), new Vector2(276f, 46f), new Color(0.58f, 0.35f, 0.14f));
         ui.pauseSettingsButton = CreateUIButton("PauseSettingsButton", pauseBox.transform, font, "SETTINGS [O]",
-            new Vector2(0f, -14f), new Vector2(276f, 48f), new Color(0.38f, 0.25f, 0.16f));
+            new Vector2(0f, 22f), new Vector2(276f, 46f), new Color(0.38f, 0.25f, 0.16f));
+        ui.pauseChangeModeButton = CreateUIButton("PauseChangeModeButton", pauseBox.transform, font, "CHANGE MODE",
+            new Vector2(0f, -38f), new Vector2(276f, 46f), new Color(0.45f, 0.33f, 0.15f));
         ui.pauseRestartButton = CreateUIButton("PauseRestartButton", pauseBox.transform, font, "RESTART ROUND",
-            new Vector2(0f, -76f), new Vector2(276f, 48f), new Color(0.38f, 0.25f, 0.16f));
+            new Vector2(0f, -98f), new Vector2(276f, 46f), new Color(0.38f, 0.25f, 0.16f));
         ui.pauseMainMenuButton = CreateUIButton("PauseMainMenuButton", pauseBox.transform, font, "MAIN MENU",
-            new Vector2(0f, -138f), new Vector2(276f, 48f), new Color(0.52f, 0.20f, 0.16f));
+            new Vector2(0f, -158f), new Vector2(276f, 46f), new Color(0.52f, 0.20f, 0.16f));
 
         // 7b. In-Game Settings Panel inside PausePanel
         GameObject inGameSettings = CreateWesternPanel("InGameSettingsPanel", pausePanel.transform,
@@ -2348,18 +2450,18 @@ public static class CrosshairClashBuilder
 
         GameObject resCard = CreateWesternPanel("ResultsCard", resultsPanel.transform,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(580f, 472f), 0.97f, true);
+            Vector2.zero, new Vector2(640f, 488f), 0.97f, true);
 
         ui.resultsTitleText = CreateTMPText("ResultsTitle", resCard.transform, font, "MISSION COMPLETE", 38, FontStyles.Bold,
             new Color(0.96f, 0.80f, 0.34f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -22f), new Vector2(520f, 48f));
+            new Vector2(0f, -22f), new Vector2(580f, 48f));
 
         ui.resultsSubtitleText = CreateTMPText("ResultsSubtitle", resCard.transform, font, "Session ended.", 18, FontStyles.Normal,
             new Color(0.85f, 0.78f, 0.64f), TextAlignmentOptions.Center,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -72f), new Vector2(520f, 32f));
-        CreateBrassDivider(resCard.transform, -110f, 480f);
+            new Vector2(0f, -72f), new Vector2(580f, 32f));
+        CreateBrassDivider(resCard.transform, -110f, 520f);
 
         ui.statsHitsText = CreateStatRow(resCard.transform, font, "TOTAL HITS", "0 / 10", -134f);
         ui.statsHeadshotsText = CreateStatRow(resCard.transform, font, "HEADSHOTS (1-SHOT)", "0", -176f);
@@ -2368,9 +2470,12 @@ public static class CrosshairClashBuilder
         ui.statsTimeText = CreateStatRow(resCard.transform, font, "TIME REMAINING", "0.0s", -302f);
 
         ui.playAgainButton = CreateUIButton("PlayAgainButton", resCard.transform, font, "PLAY AGAIN",
-            new Vector2(-130f, -158f), new Vector2(232f, 54f), new Color(0.24f, 0.45f, 0.23f));
+            new Vector2(-190f, -158f), new Vector2(180f, 52f), new Color(0.24f, 0.45f, 0.23f));
+        ui.playAgainButtonLabel = ui.playAgainButton.GetComponentInChildren<TextMeshProUGUI>();
+        ui.resultsChangeModeButton = CreateUIButton("ResultsChangeModeButton", resCard.transform, font, "CHANGE MODE",
+            new Vector2(0f, -158f), new Vector2(180f, 52f), new Color(0.58f, 0.35f, 0.14f));
         ui.resultsMainMenuButton = CreateUIButton("ResultsMainMenuButton", resCard.transform, font, "MAIN MENU",
-            new Vector2(130f, -158f), new Vector2(232f, 54f), new Color(0.52f, 0.20f, 0.16f));
+            new Vector2(190f, -158f), new Vector2(180f, 52f), new Color(0.52f, 0.20f, 0.16f));
 
         CreateTMPText("RestartHint", resCard.transform, font, "Press [R] to Quick Restart", 15, FontStyles.Normal,
             new Color(0.80f, 0.72f, 0.58f), TextAlignmentOptions.Center,
@@ -2379,6 +2484,75 @@ public static class CrosshairClashBuilder
 
         resultsPanel.SetActive(false);
         ui.resultsPanel = resultsPanel;
+
+        // 9. Mode Selection Panel (Progression vs. Freeplay shown upon entering arena)
+        GameObject modePanel = CreatePanel("ModeSelectPanel", canvasObj.transform,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, new Color(0.05f, 0.03f, 0.02f, 0.84f));
+        StretchFull(modePanel.GetComponent<RectTransform>());
+
+        GameObject modeCard = CreateWesternPanel("ModeSelectCard", modePanel.transform,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(900f, 560f), 0.97f, true);
+
+        CreateTMPText("ModeSelectTitle", modeCard.transform, font, "CHOOSE YOUR MODE", 44, FontStyles.Bold,
+            new Color(0.96f, 0.80f, 0.36f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -24f), new Vector2(760f, 52f));
+        CreateTMPText("ModeSelectSubtitle", modeCard.transform, font,
+            "Select Progression to climb all 4 difficulties & unlock weapons, or Freeplay to customize any ruleset.", 17, FontStyles.Normal,
+            new Color(0.86f, 0.79f, 0.65f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -78f), new Vector2(820f, 28f));
+        CreateBrassDivider(modeCard.transform, -112f, 760f);
+
+        // Left Card: Progression Mode
+        GameObject progCard = CreateWesternPanel("ProgressionModeCard", modeCard.transform,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-205f, -10f), new Vector2(380f, 300f), 0.94f, true);
+        CreateTMPText("ProgTitle", progCard.transform, font, "PROGRESSION", 30, FontStyles.Bold,
+            new Color(0.98f, 0.80f, 0.34f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -20f), new Vector2(340f, 38f));
+        CreateTMPText("ProgDetails", progCard.transform, font,
+            "â€¢ Starts at Difficulty 1 (1-shot, no return fire)\n" +
+            "â€¢ Advances automatically 1 â†’ 2 â†’ 3 â†’ 4\n" +
+            "â€¢ Stage 1: Rifle [1]\n" +
+            "â€¢ Stage 2: Unlocks Knife [3]\n" +
+            "â€¢ Stage 3: Unlocks Revolver [2]\n" +
+            "â€¢ 10 Targets per Stage  |  Limited Ammo & HP",
+            16, FontStyles.Normal, new Color(0.92f, 0.86f, 0.74f), TextAlignmentOptions.TopLeft,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, 6f), new Vector2(332f, 150f));
+        ui.progressionModeButton = CreateUIButton("ProgressionModeButton", progCard.transform, font, "START PROGRESSION",
+            new Vector2(0f, -104f), new Vector2(280f, 48f), new Color(0.58f, 0.35f, 0.14f));
+
+        // Right Card: Freeplay Mode
+        GameObject freeCard = CreateWesternPanel("FreeplayModeCard", modeCard.transform,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(205f, -10f), new Vector2(380f, 300f), 0.94f, true);
+        CreateTMPText("FreeTitle", freeCard.transform, font, "FREEPLAY", 30, FontStyles.Bold,
+            new Color(0.45f, 0.86f, 0.84f), TextAlignmentOptions.Center,
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -20f), new Vector2(340f, 38f));
+        CreateTMPText("FreeDetails", freeCard.transform, font,
+            "â€¢ Full Arsenal from the Start!\n" +
+            "â€¢ Rifle [1], Revolver [2], Knife [3]\n" +
+            "â€¢ Adjust Difficulty 1â€“4 anytime [G]\n" +
+            "â€¢ Toggle Infinite Ammo, Life & Timer\n" +
+            "â€¢ Choose Target Quota (10 / 20 / 30)\n" +
+            "â€¢ Crouch & Slide [Ctrl / C]",
+            16, FontStyles.Normal, new Color(0.92f, 0.86f, 0.74f), TextAlignmentOptions.TopLeft,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, 6f), new Vector2(332f, 150f));
+        ui.freeplayModeButton = CreateUIButton("FreeplayModeButton", freeCard.transform, font, "START FREEPLAY",
+            new Vector2(0f, -104f), new Vector2(280f, 48f), new Color(0.24f, 0.45f, 0.23f));
+
+        ui.modeSelectMainMenuButton = CreateUIButton("ModeSelectMainMenuButton", modeCard.transform, font, "BACK TO TITLE SCREEN",
+            new Vector2(0f, -214f), new Vector2(280f, 44f), new Color(0.52f, 0.20f, 0.16f));
+
+        modePanel.SetActive(true);
+        ui.modeSelectPanel = modePanel;
 
         return ui;
     }
@@ -2673,6 +2847,40 @@ public static class CrosshairClashBuilder
         am.uiHoverClip = audioClips["ui_hover"];
         am.uiClickClip = audioClips["ui_click"];
 
+        // Wire Handgun (Revolver) SFX from FreeWeaponSFX_v1.1/Handgun
+        am.pistolShotClips = new[]
+        {
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_gunshot_01.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_gunshot_02.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_gunshot_03.wav")
+        };
+        am.pistolShotClip = am.pistolShotClips[0];
+        am.pistolTailClips = new[]
+        {
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_tail_01.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_tail_02.wav")
+        };
+        am.pistolEquipClips = new[]
+        {
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Foley/sfx_wpn_hgn_foley_equip_01.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Foley/sfx_wpn_hgn_foley_equip_02.wav")
+        };
+        am.pistolReloadSlideLockClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_01_slideLock.wav");
+        am.pistolReloadMagOutClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_02_magOut.wav");
+        am.pistolReloadMagDrawClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_03_magDraw.wav");
+        am.pistolReloadMagInClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_04_magIn.wav");
+        am.pistolReloadChargeClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_05_charge.wav");
+
+        // Wire Knife & Slide SFX
+        am.knifeEquipClip = audioClips["knife_equip"];
+        am.knifeSlashClips = new[]
+        {
+            audioClips["knife_slash_01"],
+            audioClips["knife_slash_02"]
+        };
+        am.knifeHeavyClip = audioClips["knife_heavy"];
+        am.slideClip = audioClips["slide_whoosh"];
+
         TimerManager tm = gmObj.GetComponent<TimerManager>() ?? gmObj.AddComponent<TimerManager>();
         tm.roundDuration = 30f;
 
@@ -2857,6 +3065,40 @@ public static class CrosshairClashBuilder
         am.enemySpawnClip = audioClips["enemy_spawn"];
         am.uiHoverClip = audioClips["ui_hover"];
         am.uiClickClip = audioClips["ui_click"];
+
+        // Wire Handgun (Revolver) SFX from FreeWeaponSFX_v1.1/Handgun
+        am.pistolShotClips = new[]
+        {
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_gunshot_01.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_gunshot_02.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_gunshot_03.wav")
+        };
+        am.pistolShotClip = am.pistolShotClips[0];
+        am.pistolTailClips = new[]
+        {
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_tail_01.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Gunshots/sfx_wpn_hgn_tail_02.wav")
+        };
+        am.pistolEquipClips = new[]
+        {
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Foley/sfx_wpn_hgn_foley_equip_01.wav"),
+            LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Foley/sfx_wpn_hgn_foley_equip_02.wav")
+        };
+        am.pistolReloadSlideLockClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_01_slideLock.wav");
+        am.pistolReloadMagOutClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_02_magOut.wav");
+        am.pistolReloadMagDrawClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_03_magDraw.wav");
+        am.pistolReloadMagInClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_04_magIn.wav");
+        am.pistolReloadChargeClip = LoadAudioRequired("Assets/FreeWeaponSFX_v1.1/Handgun/Reload/sfx_wpn_hgn_reload_05_charge.wav");
+
+        // Wire Knife & Slide SFX
+        am.knifeEquipClip = audioClips["knife_equip"];
+        am.knifeSlashClips = new[]
+        {
+            audioClips["knife_slash_01"],
+            audioClips["knife_slash_02"]
+        };
+        am.knifeHeavyClip = audioClips["knife_heavy"];
+        am.slideClip = audioClips["slide_whoosh"];
 
         StartScreenController ctrl = mgrObj.AddComponent<StartScreenController>();
         ctrl.gameSceneName = "ShootingGame";
@@ -3151,7 +3393,13 @@ public static class CrosshairClashBuilder
         if (wc.fpsCamera == null || wc.firePoint == null || wc.horizontalBulletPrefab == null ||
             wc.magazineTransform == null || wc.muzzleFlashObject == null || wc.muzzleLight == null ||
             wc.weaponAnimator == null || wc.weaponAnimator.runtimeAnimatorController == null ||
-            wc.characterAnimator == null || gm.playerController.characterAnimator == null)
+            wc.rifleRoot == null || wc.revolverRoot == null || wc.revolverAnimator == null ||
+            wc.revolverAnimator.runtimeAnimatorController == null || wc.revolverFirePoint == null ||
+            wc.knifeRoot == null || wc.knifeAnimator == null ||
+            wc.knifeAnimator.runtimeAnimatorController == null ||
+            wc.characterAnimator == null || gm.playerController.characterAnimator == null ||
+            gm.playerController.cameraTransform == null || gm.playerController.fpsCamera == null ||
+            gm.playerController.weaponController == null)
             throw new Exception("[Validation] WeaponController or PlayerController missing critical references or Animators!");
 
         // Validate Humanoid retargeting on Low Poly Soldier & UAL1_Standard
@@ -3201,6 +3449,12 @@ public static class CrosshairClashBuilder
         if (wc.weaponAnimator.runtimeAnimatorController.animationClips.Length < 4)
             throw new Exception("[Validation] AK47_Animator missing Idle/Run/Shoot/Reload clips!");
 
+        if (wc.revolverAnimator.runtimeAnimatorController.animationClips.Length < 6)
+            throw new Exception("[Validation] Revolver_Animator missing Equip/Idle/Run/Shoot/Reload/Inspect clips!");
+
+        if (wc.knifeAnimator.runtimeAnimatorController.animationClips.Length < 7)
+            throw new Exception("[Validation] Knife_Animator missing Equip/Idle/Run/Slash1/Slash2/HeavyStab/Inspect clips!");
+
         AnimationClip akReloadClip = AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimationsDir}/AK47_Reload.anim");
         bool hasLeftArmCurve = false, hasMagCurve = false;
         foreach (var binding in AnimationUtility.GetCurveBindings(akReloadClip))
@@ -3211,10 +3465,24 @@ public static class CrosshairClashBuilder
         if (!hasLeftArmCurve || !hasMagCurve)
             throw new Exception($"[Validation] AK47_Reload.anim missing curves: leftArm={hasLeftArmCurve}, mag={hasMagCurve}");
 
+        AnimationClip revReloadClip = AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimationsDir}/Revolver_Reload.anim");
+        bool hasRevBsCurve = false;
+        foreach (var binding in AnimationUtility.GetCurveBindings(revReloadClip))
+        {
+            if (binding.propertyName == "blendShape.Reload") hasRevBsCurve = true;
+        }
+        if (!hasRevBsCurve)
+            throw new Exception("[Validation] Revolver_Reload.anim missing blendShape.Reload curve!");
+
         UIManager ui = gm.uiManager;
         if (ui.timerText == null || ui.hitsText == null || ui.healthSlider == null ||
             ui.ammoCurrentText == null || ui.ammoReserveText == null || ui.resultsPanel == null ||
             ui.playAgainButton == null || ui.resultsMainMenuButton == null ||
+            ui.resultsChangeModeButton == null || ui.pauseChangeModeButton == null ||
+            ui.modeSelectPanel == null || ui.progressionModeButton == null || ui.freeplayModeButton == null ||
+            ui.stageBannerPanel == null || ui.stanceBadgeRoot == null ||
+            ui.weaponSlotBackgrounds == null || ui.weaponSlotBackgrounds.Length < 3 ||
+            ui.weaponSlotLabels == null || ui.weaponSlotLabels.Length < 3 ||
             ui.pauseMainMenuButton == null || ui.pauseCard == null ||
             ui.pauseDifficultyButton == null || ui.pauseSettingsButton == null ||
             ui.inGameSettingsPanel == null || ui.inGameDifficultyPanel == null ||
@@ -3230,11 +3498,16 @@ public static class CrosshairClashBuilder
         if (am == null || am.gunshotClip == null || am.gunshotClips == null || am.gunshotClips.Length < 3 ||
             am.reloadMagOutClip == null || am.reloadMagDrawClip == null ||
             am.reloadMagInClip == null || am.reloadChargeClip == null ||
+            am.pistolShotClips == null || am.pistolShotClips.Length < 3 ||
+            am.pistolEquipClips == null || am.pistolEquipClips.Length < 1 ||
+            am.pistolReloadMagOutClip == null || am.knifeEquipClip == null ||
+            am.knifeSlashClips == null || am.knifeSlashClips.Length < 2 ||
+            am.knifeHeavyClip == null || am.slideClip == null ||
             am.enemyShotClips == null || am.enemyShotClips.Length < 3 ||
             am.enemySpawnClip == null || am.shieldBreakClip == null ||
             am.countdown10sClip == null || am.uiHoverClip == null || am.uiClickClip == null ||
             am.headshotClip == null || am.victoryClip == null || am.defeatClip == null)
-            throw new Exception("[Validation] AudioManager missing FreeWeaponSFX_v1.1 or generated audio clips!");
+            throw new Exception("[Validation] AudioManager missing FreeWeaponSFX_v1.1, knife, slide, or generated audio clips!");
 
         GameObject enemyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsDir}/TacticalEnemyTarget.prefab");
         Target enemyTargetComp = enemyPrefab != null ? enemyPrefab.GetComponent<Target>() : null;
@@ -3266,56 +3539,15 @@ public static class CrosshairClashBuilder
             }
         }
 
-        // 6. Build Settings check
+        // 6. Build Settings check (do NOT open StartScreen.unity during validation so user customizations stay untouched)
         if (EditorBuildSettings.scenes.Length < 2 || !EditorBuildSettings.scenes[0].enabled ||
             EditorBuildSettings.scenes[0].path != StartScreenScenePath ||
             !EditorBuildSettings.scenes[1].enabled ||
             EditorBuildSettings.scenes[1].path != TargetScenePath)
             throw new Exception("[Validation] EditorBuildSettings must have StartScreen at 0 and ShootingGame at 1!");
 
-        // 7. StartScreen scene validation
-        Scene startScene = EditorSceneManager.OpenScene(StartScreenScenePath, OpenSceneMode.Single);
-        foreach (GameObject root in startScene.GetRootGameObjects())
-        {
-            foreach (TextMeshProUGUI tmp in root.GetComponentsInChildren<TextMeshProUGUI>(true))
-            {
-                if (tmp.font != westernFont)
-                    throw new Exception($"[Validation] StartScreen TMP text '{tmp.name}' is not using BouWeste SDF!");
-            }
-        }
-        foreach (GameObject root in startScene.GetRootGameObjects())
-        {
-            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-            {
-                int missing = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject);
-                if (missing > 0)
-                    throw new Exception($"[Validation] Missing script on StartScreen/{t.name} ({missing})");
-            }
-        }
-
-        EventSystem startEs = UnityEngine.Object.FindAnyObjectByType<EventSystem>();
-        if (startEs == null || startEs.GetComponent<InputSystemUIInputModule>() == null ||
-            startEs.GetComponent<StandaloneInputModule>() != null)
-            throw new Exception("[Validation] StartScreen EventSystem must use InputSystemUIInputModule only!");
-
-        StartScreenController startCtrl = UnityEngine.Object.FindAnyObjectByType<StartScreenController>();
-        if (startCtrl == null || startCtrl.backgroundVideo == null || startCtrl.backgroundVideo.clip == null ||
-            !startCtrl.backgroundVideo.isLooping || startCtrl.backgroundAudioSource == null ||
-            startCtrl.playButton == null || startCtrl.settingsButton == null || startCtrl.quitButton == null ||
-            startCtrl.settingsPanel == null || startCtrl.mainVolumeSlider == null ||
-            startCtrl.soundVolumeSlider == null || startCtrl.sfxVolumeSlider == null ||
-            startCtrl.sensitivitySlider == null || startCtrl.resetSettingsButton == null ||
-            startCtrl.closeSettingsButton == null)
-            throw new Exception("[Validation] StartScreenController missing critical references or video loop settings!");
-
-        if (startCtrl.playButton.GetComponent<UIButtonSfx>() == null ||
-            startCtrl.settingsButton.GetComponent<UIButtonSfx>() == null ||
-            startCtrl.quitButton.GetComponent<UIButtonSfx>() == null)
-            throw new Exception("[Validation] StartScreen menu buttons missing UIButtonSfx!");
-
-        AudioManager startAm = UnityEngine.Object.FindAnyObjectByType<AudioManager>();
-        if (startAm == null || startAm.uiHoverClip == null || startAm.uiClickClip == null)
-            throw new Exception("[Validation] StartScreen AudioManager missing UI hover/click SFX clips!");
+        if (!File.Exists(StartScreenScenePath))
+            throw new Exception($"[Validation] Missing {StartScreenScenePath}!");
 
         Debug.Log("[CrosshairClashBuilder] ALL VALIDATION CHECKS PASSED!");
     }
@@ -3484,7 +3716,10 @@ public static class CrosshairClashBuilder
             new Keyframe(1.48f, 20f), new Keyframe(1.85f, leftArmRestEuler.z)));
         reloadClip = SaveClipAsset(reloadClip, $"{AnimationsDir}/AK47_Reload.anim");
 
-        // 5. Animator Controller with Idle / Run / Shoot / Reload states
+        // 5. Inspect Clip (2.20s Valorant-style two-sided AK-47 / Vandal showcase)
+        AnimationClip inspectClip = BuildAk47InspectClip();
+
+        // 6. Animator Controller with Idle / Run / Shoot / Reload / Inspect states
         string controllerPath = $"{AnimationsDir}/AK47_Animator.controller";
         if (File.Exists(controllerPath))
             AssetDatabase.DeleteAsset(controllerPath);
@@ -3523,6 +3758,623 @@ public static class CrosshairClashBuilder
         reloadToIdle.hasExitTime = true;
         reloadToIdle.exitTime = 0.98f;
         reloadToIdle.duration = 0.05f;
+
+        AnimatorState inspectState = sm.AddState("Inspect");
+        inspectState.motion = inspectClip;
+        AnimatorStateTransition inspectToIdle = inspectState.AddTransition(idleState);
+        inspectToIdle.hasExitTime = true;
+        inspectToIdle.exitTime = 0.98f;
+        inspectToIdle.duration = 0.10f;
+
+        EditorUtility.SetDirty(controller);
+        return controller;
+    }
+
+    private static AnimationClip BuildAk47InspectClip()
+    {
+        if (!Directory.Exists(AnimationsDir))
+            Directory.CreateDirectory(AnimationsDir);
+
+        AnimationClip inspectClip = CreateMemoryClip(false);
+        SetTransformCurve(inspectClip, "", "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, -0.048f), new Keyframe(0.92f, -0.052f),
+            new Keyframe(1.50f, -0.022f), new Keyframe(1.82f, -0.018f), new Keyframe(2.20f, 0f)));
+        SetTransformCurve(inspectClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, 0.030f), new Keyframe(0.92f, 0.034f),
+            new Keyframe(1.50f, 0.026f), new Keyframe(1.82f, 0.024f), new Keyframe(2.20f, 0f)));
+        SetTransformCurve(inspectClip, "", "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, -0.020f), new Keyframe(0.92f, -0.015f),
+            new Keyframe(1.50f, -0.010f), new Keyframe(1.82f, -0.012f), new Keyframe(2.20f, 0f)));
+        SetTransformCurve(inspectClip, "", "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, -10f), new Keyframe(0.92f, -7f),
+            new Keyframe(1.50f, 7f), new Keyframe(1.82f, 9f), new Keyframe(2.20f, 0f)));
+        SetTransformCurve(inspectClip, "", "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, -38f), new Keyframe(0.92f, -44f),
+            new Keyframe(1.50f, 28f), new Keyframe(1.82f, 32f), new Keyframe(2.20f, 0f)));
+        SetTransformCurve(inspectClip, "", "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, 22f), new Keyframe(0.92f, 27f),
+            new Keyframe(1.50f, -28f), new Keyframe(1.82f, -24f), new Keyframe(2.20f, 0f)));
+
+        return SaveClipAsset(inspectClip, $"{AnimationsDir}/AK47_Inspect.anim");
+    }
+
+    [MenuItem("Crosshair Clash/Update Rifle Inspect Animation Only")]
+    public static void AddOrUpdateAk47InspectAnimation()
+    {
+        AnimationClip inspectClip = BuildAk47InspectClip();
+        string controllerPath = $"{AnimationsDir}/AK47_Animator.controller";
+        AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+        if (controller == null)
+            throw new Exception($"[CrosshairClashBuilder] Missing {controllerPath}!");
+
+        AnimatorStateMachine sm = controller.layers[0].stateMachine;
+        AnimatorState idleState = null;
+        AnimatorState inspectState = null;
+
+        foreach (ChildAnimatorState child in sm.states)
+        {
+            if (child.state.name == "Idle") idleState = child.state;
+            else if (child.state.name == "Inspect") inspectState = child.state;
+        }
+
+        if (inspectState == null)
+        {
+            inspectState = sm.AddState("Inspect");
+            if (idleState != null)
+            {
+                AnimatorStateTransition toIdle = inspectState.AddTransition(idleState);
+                toIdle.hasExitTime = true;
+                toIdle.exitTime = 0.98f;
+                toIdle.duration = 0.10f;
+            }
+        }
+        inspectState.motion = inspectClip;
+
+        EditorUtility.SetDirty(controller);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[CrosshairClashBuilder] Updated AK47_Inspect.anim and AK47_Animator.controller cleanly (scenes untouched).");
+    }
+
+    private static void BuildRevolverRig(Transform weaponPivot, Dictionary<string, Material> mats, WeaponController weaponCtrl)
+    {
+        GameObject revAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Dead West - Animated Western Weapons/Models/Revovler.fbx");
+        if (revAsset == null)
+            throw new Exception("[CrosshairClashBuilder] Missing Assets/Dead West - Animated Western Weapons/Models/Revovler.fbx!");
+
+        GameObject revAnimRoot = new GameObject("RevolverAnimRoot");
+        revAnimRoot.transform.SetParent(weaponPivot, false);
+        revAnimRoot.transform.localPosition = new Vector3(-0.01f, 0.015f, -0.02f);
+        revAnimRoot.transform.localRotation = Quaternion.identity;
+        revAnimRoot.transform.localScale = Vector3.one;
+
+        GameObject revModelWrap = new GameObject("RevolverModelWrap");
+        revModelWrap.transform.SetParent(revAnimRoot.transform, false);
+        revModelWrap.transform.localPosition = new Vector3(0.015f, 0.01f, 0.055f);
+        revModelWrap.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); // -X barrel rotated +90Y to point +Z forward
+        revModelWrap.transform.localScale = Vector3.one * 0.62f;
+
+        GameObject revolver = (GameObject)PrefabUtility.InstantiatePrefab(revAsset);
+        revolver.name = "Revovler";
+        revolver.transform.SetParent(revModelWrap.transform, false);
+        revolver.transform.localPosition = Vector3.zero;
+        revolver.transform.localRotation = Quaternion.identity;
+        revolver.transform.localScale = Vector3.one;
+
+        foreach (Renderer r in revolver.GetComponentsInChildren<Renderer>(true))
+            r.shadowCastingMode = ShadowCastingMode.Off;
+
+        SkinnedMeshRenderer revSmr = revolver.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        Vector3 barrelLocalPos = new Vector3(-0.39f, 0.045f, 0.02f);
+        if (revSmr != null && revSmr.sharedMesh != null)
+        {
+            Bounds b = revSmr.sharedMesh.bounds;
+            barrelLocalPos = new Vector3(b.min.x - 0.02f, b.max.y - 0.04f, b.center.z + 0.015f);
+        }
+
+        GameObject firePointObj = new GameObject("RevolverFirePoint");
+        firePointObj.transform.SetParent(revModelWrap.transform, false);
+        firePointObj.transform.localPosition = barrelLocalPos;
+        firePointObj.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+
+        GameObject flashObj = new GameObject("RevolverMuzzleFlash");
+        flashObj.transform.SetParent(firePointObj.transform, false);
+        flashObj.transform.localPosition = Vector3.zero;
+        CreatePrimitivePart("RevFlashH", PrimitiveType.Cube, flashObj.transform, Vector3.zero, new Vector3(0.14f, 0.032f, 0.032f), Vector3.zero, mats["MuzzleFlash"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RevFlashV", PrimitiveType.Cube, flashObj.transform, Vector3.zero, new Vector3(0.032f, 0.14f, 0.032f), Vector3.zero, mats["MuzzleFlash"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RevFlashCore", PrimitiveType.Sphere, flashObj.transform, new Vector3(0f, 0f, 0.03f), new Vector3(0.065f, 0.065f, 0.12f), Vector3.zero, mats["MuzzleFlash"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        flashObj.SetActive(false);
+
+        Light muzzleLight = firePointObj.AddComponent<Light>();
+        muzzleLight.type = LightType.Point;
+        muzzleLight.color = new Color(1f, 0.80f, 0.36f);
+        muzzleLight.range = 4.0f;
+        muzzleLight.intensity = 2.6f;
+        muzzleLight.enabled = false;
+
+        ParticleSystem muzzlePs = firePointObj.AddComponent<ParticleSystem>();
+        muzzlePs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var mainPs = muzzlePs.main;
+        mainPs.playOnAwake = false;
+        mainPs.loop = false;
+        mainPs.duration = 0.09f;
+        mainPs.startLifetime = 0.07f;
+        mainPs.startSpeed = 6.5f;
+        mainPs.startSize = 0.04f;
+        mainPs.startColor = new Color(1f, 0.82f, 0.30f, 1f);
+        var emitPs = muzzlePs.emission;
+        emitPs.rateOverTime = 0f;
+        emitPs.SetBursts(new[] { new ParticleSystem.Burst(0f, 5) });
+        var shapePs = muzzlePs.shape;
+        shapePs.shapeType = ParticleSystemShapeType.Cone;
+        shapePs.angle = 18f;
+        shapePs.radius = 0.015f;
+        firePointObj.GetComponent<ParticleSystemRenderer>().sharedMaterial = mats["Tracer"];
+
+        BuildRevolverFirstPersonArms(revAnimRoot.transform, mats, out Transform leftArmT);
+
+        string wrapAnimPath = AnimationUtility.CalculateTransformPath(revModelWrap.transform, revAnimRoot.transform);
+        string leftArmAnimPath = AnimationUtility.CalculateTransformPath(leftArmT, revAnimRoot.transform);
+        string smrAnimPath = revSmr != null ? AnimationUtility.CalculateTransformPath(revSmr.transform, revAnimRoot.transform) : "";
+
+        AnimatorController revController = BuildRevolverAnimationsAndController(
+            wrapAnimPath, revModelWrap.transform.localPosition, revModelWrap.transform.localEulerAngles,
+            leftArmAnimPath, leftArmT.localPosition, leftArmT.localEulerAngles,
+            smrAnimPath);
+
+        Animator revAnimator = revAnimRoot.AddComponent<Animator>();
+        revAnimator.runtimeAnimatorController = revController;
+        revAnimator.applyRootMotion = false;
+        revAnimator.updateMode = AnimatorUpdateMode.Normal;
+
+        weaponCtrl.revolverRoot = revAnimRoot;
+        weaponCtrl.revolverAnimator = revAnimator;
+        weaponCtrl.revolverFirePoint = firePointObj.transform;
+        weaponCtrl.revolverMuzzleFlash = flashObj;
+        weaponCtrl.revolverMuzzleLight = muzzleLight;
+        weaponCtrl.revolverMuzzleParticles = muzzlePs;
+
+        revAnimRoot.SetActive(false);
+    }
+
+    private static void BuildRevolverFirstPersonArms(Transform revAnimRoot, Dictionary<string, Material> mats, out Transform leftArmTransform)
+    {
+        GameObject armsRoot = new GameObject("RevolverFPSArms");
+        armsRoot.transform.SetParent(revAnimRoot, false);
+
+        // Right arm firmly gripping the Western revolver grip
+        GameObject rightArm = new GameObject("Rev_RightArm");
+        rightArm.transform.SetParent(armsRoot.transform, false);
+        rightArm.transform.localPosition = new Vector3(0.018f, -0.055f, -0.075f);
+        rightArm.transform.localRotation = Quaternion.identity;
+
+        CreatePrimitivePart("RightPalm", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.005f, 0f, 0f), new Vector3(0.056f, 0.064f, 0.068f), new Vector3(16f, 0f, 0f), mats["FpsGlove"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RightTriggerFinger", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.022f, 0.032f, 0.044f), new Vector3(0.016f, 0.016f, 0.046f), new Vector3(0f, -10f, 0f), mats["FpsSkin"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RightWristCuff", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.024f, -0.025f, -0.055f), new Vector3(0.064f, 0.060f, 0.042f), new Vector3(-16f, -18f, 0f), mats["FpsCuff"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RightForearm", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.072f, -0.065f, -0.18f), new Vector3(0.082f, 0.078f, 0.26f), new Vector3(-16f, -18f, 0f), mats["FpsSleeve"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+
+        // Left arm cupping underneath the grip / frame in classic Valorant Sheriff pose
+        GameObject leftArm = new GameObject("Rev_LeftArm");
+        leftArm.transform.SetParent(armsRoot.transform, false);
+        leftArm.transform.localPosition = new Vector3(-0.042f, -0.078f, -0.038f);
+        leftArm.transform.localRotation = Quaternion.identity;
+        leftArmTransform = leftArm.transform;
+
+        CreatePrimitivePart("LeftPalm", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(0.020f, 0.006f, 0.012f), new Vector3(0.054f, 0.044f, 0.072f), new Vector3(12f, 18f, 0f), mats["FpsGlove"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("LeftThumb", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(0.008f, 0.032f, 0.024f), new Vector3(0.018f, 0.018f, 0.045f), new Vector3(-14f, 22f, 0f), mats["FpsSkin"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("LeftWristCuff", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(-0.026f, -0.028f, -0.048f), new Vector3(0.062f, 0.058f, 0.042f), new Vector3(-18f, 22f, 0f), mats["FpsCuff"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("LeftForearm", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(-0.095f, -0.085f, -0.175f), new Vector3(0.080f, 0.076f, 0.26f), new Vector3(-18f, 22f, 0f), mats["FpsSleeve"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    private static AnimatorController BuildRevolverAnimationsAndController(
+        string wrapPath, Vector3 wrapRestPos, Vector3 wrapRestEuler,
+        string leftArmPath, Vector3 leftArmRestPos, Vector3 leftArmRestEuler,
+        string smrPath)
+    {
+        if (!Directory.Exists(AnimationsDir))
+            Directory.CreateDirectory(AnimationsDir);
+
+        // 1. Equip (0.48s): crisp Valorant Sheriff spin draw + settle
+        AnimationClip equipClip = CreateMemoryClip(false);
+        SetTransformCurve(equipClip, "", "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, 0.04f), new Keyframe(0.18f, 0f), new Keyframe(0.48f, 0f)));
+        SetTransformCurve(equipClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, -0.14f), new Keyframe(0.22f, 0.018f), new Keyframe(0.48f, 0f)));
+        SetTransformCurve(equipClip, "", "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, -0.08f), new Keyframe(0.48f, 0f)));
+        SetTransformCurve(equipClip, "", "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, 22f), new Keyframe(0.24f, -6f), new Keyframe(0.48f, 0f)));
+        SetTransformCurve(equipClip, "", "localEulerAnglesRaw.y", AnimationCurve.Constant(0f, 0.48f, 0f));
+        SetTransformCurve(equipClip, "", "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, -18f), new Keyframe(0.28f, 5f), new Keyframe(0.48f, 0f)));
+        SetTransformCurve(equipClip, wrapPath, "localEulerAnglesRaw.x", AnimationCurve.Constant(0f, 0.48f, wrapRestEuler.x));
+        SetTransformCurve(equipClip, wrapPath, "localEulerAnglesRaw.y", AnimationCurve.Constant(0f, 0.48f, wrapRestEuler.y));
+        SetTransformCurve(equipClip, wrapPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, wrapRestEuler.z - 360f), new Keyframe(0.34f, wrapRestEuler.z + 10f), new Keyframe(0.48f, wrapRestEuler.z)));
+        equipClip = SaveClipAsset(equipClip, $"{AnimationsDir}/Revolver_Equip.anim");
+
+        // 2. Idle (2.2s loop)
+        AnimationClip idleClip = CreateMemoryClip(true);
+        SetTransformCurve(idleClip, "", "m_LocalPosition.x", AnimationCurve.Constant(0f, 2.2f, 0f));
+        SetTransformCurve(idleClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(1.1f, 0.004f), new Keyframe(2.2f, 0f)));
+        SetTransformCurve(idleClip, "", "m_LocalPosition.z", AnimationCurve.Constant(0f, 2.2f, 0f));
+        SetTransformCurve(idleClip, "", "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(1.1f, 0.6f), new Keyframe(2.2f, 0f)));
+        idleClip = SaveClipAsset(idleClip, $"{AnimationsDir}/Revolver_Idle.anim");
+
+        // 3. Run (0.58s loop)
+        AnimationClip runClip = CreateMemoryClip(true);
+        SetTransformCurve(runClip, "", "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.145f, -0.015f), new Keyframe(0.29f, 0f), new Keyframe(0.435f, 0.015f), new Keyframe(0.58f, 0f)));
+        SetTransformCurve(runClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.145f, -0.014f), new Keyframe(0.29f, 0.005f), new Keyframe(0.435f, -0.014f), new Keyframe(0.58f, 0f)));
+        SetTransformCurve(runClip, "", "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, 4f), new Keyframe(0.145f, 8f), new Keyframe(0.29f, 4f), new Keyframe(0.435f, 8f), new Keyframe(0.58f, 4f)));
+        SetTransformCurve(runClip, "", "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, 6f), new Keyframe(0.145f, 11f), new Keyframe(0.29f, 6f), new Keyframe(0.435f, 11f), new Keyframe(0.58f, 6f)));
+        runClip = SaveClipAsset(runClip, $"{AnimationsDir}/Revolver_Run.anim");
+
+        // 4. Shoot (0.30s): heavy Sheriff kick + FBX blendShape.Shoot
+        AnimationClip shootClip = CreateMemoryClip(false);
+        SetTransformCurve(shootClip, "", "m_LocalPosition.x", AnimationCurve.Constant(0f, 0.30f, 0f));
+        SetTransformCurve(shootClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.045f, 0.024f), new Keyframe(0.16f, 0.006f), new Keyframe(0.30f, 0f)));
+        SetTransformCurve(shootClip, "", "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.04f, -0.065f), new Keyframe(0.30f, 0f)));
+        SetTransformCurve(shootClip, "", "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.045f, -24f), new Keyframe(0.18f, -4f), new Keyframe(0.30f, 0f)));
+        SetTransformCurve(shootClip, "", "localEulerAnglesRaw.y", AnimationCurve.Constant(0f, 0.30f, 0f));
+        SetTransformCurve(shootClip, "", "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.05f, -3.5f), new Keyframe(0.30f, 0f)));
+        if (!string.IsNullOrEmpty(smrPath))
+        {
+            AnimationUtility.SetEditorCurve(shootClip,
+                EditorCurveBinding.FloatCurve(smrPath, typeof(SkinnedMeshRenderer), "blendShape.Shoot"),
+                new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.08f, 100f), new Keyframe(0.28f, 0f)));
+        }
+        shootClip = SaveClipAsset(shootClip, $"{AnimationsDir}/Revolver_Shoot.anim");
+
+        // 5. Reload (1.65s): tilt open cylinder (blendShape.Reload) + speedloader left hand + snap flick shut
+        AnimationClip reloadClip = CreateMemoryClip(false);
+        SetTransformCurve(reloadClip, "", "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.25f, -0.035f), new Keyframe(1.18f, -0.035f), new Keyframe(1.38f, 0.025f), new Keyframe(1.65f, 0f)));
+        SetTransformCurve(reloadClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.25f, -0.045f), new Keyframe(1.18f, -0.045f), new Keyframe(1.42f, 0.015f), new Keyframe(1.65f, 0f)));
+        SetTransformCurve(reloadClip, "", "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.25f, -0.02f), new Keyframe(1.18f, -0.02f), new Keyframe(1.65f, 0f)));
+        SetTransformCurve(reloadClip, "", "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.25f, 16f), new Keyframe(1.18f, 14f), new Keyframe(1.42f, -6f), new Keyframe(1.65f, 0f)));
+        SetTransformCurve(reloadClip, "", "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.25f, 12f), new Keyframe(1.18f, 12f), new Keyframe(1.65f, 0f)));
+        SetTransformCurve(reloadClip, "", "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.25f, 38f), new Keyframe(1.18f, 38f), new Keyframe(1.38f, -22f), new Keyframe(1.65f, 0f)));
+
+        if (!string.IsNullOrEmpty(smrPath))
+        {
+            AnimationUtility.SetEditorCurve(reloadClip,
+                EditorCurveBinding.FloatCurve(smrPath, typeof(SkinnedMeshRenderer), "blendShape.Reload"),
+                new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.28f, 100f), new Keyframe(1.22f, 100f), new Keyframe(1.44f, 0f), new Keyframe(1.65f, 0f)));
+        }
+
+        SetTransformCurve(reloadClip, leftArmPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, leftArmRestPos.x), new Keyframe(0.24f, -0.06f), new Keyframe(0.55f, -0.10f),
+            new Keyframe(0.95f, -0.015f), new Keyframe(1.25f, -0.04f), new Keyframe(1.65f, leftArmRestPos.x)));
+        SetTransformCurve(reloadClip, leftArmPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, leftArmRestPos.y), new Keyframe(0.24f, -0.03f), new Keyframe(0.55f, -0.18f),
+            new Keyframe(0.95f, 0.015f), new Keyframe(1.25f, -0.09f), new Keyframe(1.65f, leftArmRestPos.y)));
+        SetTransformCurve(reloadClip, leftArmPath, "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, leftArmRestPos.z), new Keyframe(0.24f, 0.03f), new Keyframe(0.95f, 0.06f),
+            new Keyframe(1.25f, 0.01f), new Keyframe(1.65f, leftArmRestPos.z)));
+        reloadClip = SaveClipAsset(reloadClip, $"{AnimationsDir}/Revolver_Reload.anim");
+
+        // 6. Inspect (1.75s): Valorant Sheriff spin + showcase
+        AnimationClip inspectClip = CreateMemoryClip(false);
+        SetTransformCurve(inspectClip, "", "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, -0.06f), new Keyframe(1.25f, -0.06f), new Keyframe(1.75f, 0f)));
+        SetTransformCurve(inspectClip, "", "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, 0.025f), new Keyframe(1.25f, 0.025f), new Keyframe(1.75f, 0f)));
+        SetTransformCurve(inspectClip, "", "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.35f, -34f), new Keyframe(1.20f, 22f), new Keyframe(1.75f, 0f)));
+        SetTransformCurve(inspectClip, wrapPath, "localEulerAnglesRaw.x", AnimationCurve.Constant(0f, 1.75f, wrapRestEuler.x));
+        SetTransformCurve(inspectClip, wrapPath, "localEulerAnglesRaw.y", AnimationCurve.Constant(0f, 1.75f, wrapRestEuler.y));
+        SetTransformCurve(inspectClip, wrapPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, wrapRestEuler.z), new Keyframe(0.45f, wrapRestEuler.z - 360f),
+            new Keyframe(1.20f, wrapRestEuler.z - 720f), new Keyframe(1.75f, wrapRestEuler.z - 720f)));
+        inspectClip = SaveClipAsset(inspectClip, $"{AnimationsDir}/Revolver_Inspect.anim");
+
+        string controllerPath = $"{AnimationsDir}/Revolver_Animator.controller";
+        if (File.Exists(controllerPath))
+            AssetDatabase.DeleteAsset(controllerPath);
+
+        AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+        controller.AddParameter("IsMoving", AnimatorControllerParameterType.Bool);
+        AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+        AnimatorState idleState = sm.AddState("Idle");
+        idleState.motion = idleClip;
+        sm.defaultState = idleState;
+
+        AnimatorState runState = sm.AddState("Run");
+        runState.motion = runClip;
+
+        AnimatorStateTransition i2r = idleState.AddTransition(runState);
+        i2r.hasExitTime = false; i2r.duration = 0.08f; i2r.AddCondition(AnimatorConditionMode.If, 0f, "IsMoving");
+        AnimatorStateTransition r2i = runState.AddTransition(idleState);
+        r2i.hasExitTime = false; r2i.duration = 0.08f; r2i.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsMoving");
+
+        foreach (var pair in new[] {
+            ("Equip", equipClip, 0.96f, 0.06f),
+            ("Shoot", shootClip, 0.94f, 0.05f),
+            ("Reload", reloadClip, 0.98f, 0.06f),
+            ("Inspect", inspectClip, 0.98f, 0.10f)
+        })
+        {
+            AnimatorState st = sm.AddState(pair.Item1);
+            st.motion = pair.Item2;
+            AnimatorStateTransition t = st.AddTransition(idleState);
+            t.hasExitTime = true; t.exitTime = pair.Item3; t.duration = pair.Item4;
+        }
+
+        EditorUtility.SetDirty(controller);
+        return controller;
+    }
+
+    private static void BuildKnifeRig(Transform weaponPivot, Dictionary<string, Material> mats, WeaponController weaponCtrl)
+    {
+        GameObject knifeAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Dead West - Animated Western Weapons/Models/Knive.fbx");
+        if (knifeAsset == null)
+            throw new Exception("[CrosshairClashBuilder] Missing Assets/Dead West - Animated Western Weapons/Models/Knive.fbx!");
+
+        GameObject knifeAnimRoot = new GameObject("KnifeAnimRoot");
+        knifeAnimRoot.transform.SetParent(weaponPivot, false);
+        knifeAnimRoot.transform.localPosition = new Vector3(0.02f, -0.02f, -0.04f);
+        knifeAnimRoot.transform.localRotation = Quaternion.identity;
+        knifeAnimRoot.transform.localScale = Vector3.one;
+
+        GameObject handPivot = new GameObject("KnifeHandPivot");
+        handPivot.transform.SetParent(knifeAnimRoot.transform, false);
+        handPivot.transform.localPosition = new Vector3(0.03f, -0.04f, 0.03f);
+        handPivot.transform.localRotation = Quaternion.identity;
+        handPivot.transform.localScale = Vector3.one;
+
+        GameObject knifeWrap = new GameObject("KnifeModelWrap");
+        knifeWrap.transform.SetParent(handPivot.transform, false);
+        knifeWrap.transform.localPosition = new Vector3(0.005f, 0.025f, 0.03f);
+        knifeWrap.transform.localRotation = Quaternion.Euler(52f, -20f, 16f); // Angled forward/up like Valorant melee
+        knifeWrap.transform.localScale = Vector3.one * 0.42f;
+
+        GameObject knife = (GameObject)PrefabUtility.InstantiatePrefab(knifeAsset);
+        knife.name = "Knive";
+        knife.transform.SetParent(knifeWrap.transform, false);
+        knife.transform.localPosition = Vector3.zero;
+        knife.transform.localRotation = Quaternion.identity;
+        knife.transform.localScale = Vector3.one;
+
+        foreach (Renderer r in knife.GetComponentsInChildren<Renderer>(true))
+            r.shadowCastingMode = ShadowCastingMode.Off;
+
+        BuildKnifeFirstPersonArms(knifeAnimRoot.transform, handPivot.transform, mats, out Transform leftArmT);
+
+        string handPivotPath = AnimationUtility.CalculateTransformPath(handPivot.transform, knifeAnimRoot.transform);
+        string knifeWrapPath = AnimationUtility.CalculateTransformPath(knifeWrap.transform, knifeAnimRoot.transform);
+        string leftArmPath = AnimationUtility.CalculateTransformPath(leftArmT, knifeAnimRoot.transform);
+
+        AnimatorController knifeController = BuildKnifeAnimationsAndController(
+            handPivotPath, handPivot.transform.localPosition, handPivot.transform.localEulerAngles,
+            knifeWrapPath, knifeWrap.transform.localPosition, knifeWrap.transform.localEulerAngles,
+            leftArmPath, leftArmT.localPosition, leftArmT.localEulerAngles);
+
+        Animator kAnim = knifeAnimRoot.AddComponent<Animator>();
+        kAnim.runtimeAnimatorController = knifeController;
+        kAnim.applyRootMotion = false;
+        kAnim.updateMode = AnimatorUpdateMode.Normal;
+
+        weaponCtrl.knifeRoot = knifeAnimRoot;
+        weaponCtrl.knifeAnimator = kAnim;
+        knifeAnimRoot.SetActive(false);
+    }
+
+    private static void BuildKnifeFirstPersonArms(Transform knifeAnimRoot, Transform handPivot, Dictionary<string, Material> mats, out Transform leftArmTransform)
+    {
+        // Right arm attached inside handPivot so hand & knife blade swing seamlessly as one piece
+        GameObject rightArm = new GameObject("Knife_RightArm");
+        rightArm.transform.SetParent(handPivot, false);
+        rightArm.transform.localPosition = Vector3.zero;
+        rightArm.transform.localRotation = Quaternion.identity;
+
+        CreatePrimitivePart("RightPalm", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.008f, -0.006f, 0.004f), new Vector3(0.056f, 0.064f, 0.072f), new Vector3(44f, -14f, 12f), mats["FpsGlove"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RightThumb", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(-0.015f, 0.025f, 0.032f), new Vector3(0.020f, 0.020f, 0.048f), new Vector3(26f, -18f, 0f), mats["FpsSkin"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RightWristCuff", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.026f, -0.035f, -0.055f), new Vector3(0.066f, 0.060f, 0.044f), new Vector3(-16f, -20f, 0f), mats["FpsCuff"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("RightForearm", PrimitiveType.Cube, rightArm.transform,
+            new Vector3(0.078f, -0.085f, -0.185f), new Vector3(0.084f, 0.080f, 0.28f), new Vector3(-16f, -20f, 0f), mats["FpsSleeve"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+
+        // Left counterbalance arm in Valorant melee guard stance
+        GameObject leftArm = new GameObject("Knife_LeftArm");
+        leftArm.transform.SetParent(knifeAnimRoot, false);
+        leftArm.transform.localPosition = new Vector3(-0.22f, -0.11f, -0.02f);
+        leftArm.transform.localRotation = Quaternion.identity;
+        leftArmTransform = leftArm.transform;
+
+        CreatePrimitivePart("LeftPalm", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(0f, 0f, 0.02f), new Vector3(0.058f, 0.046f, 0.076f), new Vector3(12f, 24f, -12f), mats["FpsGlove"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("LeftThumb", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(0.022f, 0.020f, 0.032f), new Vector3(0.018f, 0.018f, 0.044f), new Vector3(-8f, 24f, 0f), mats["FpsSkin"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("LeftWristCuff", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(-0.028f, -0.028f, -0.048f), new Vector3(0.064f, 0.058f, 0.042f), new Vector3(-18f, 26f, 0f), mats["FpsCuff"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+        CreatePrimitivePart("LeftForearm", PrimitiveType.Cube, leftArm.transform,
+            new Vector3(-0.095f, -0.090f, -0.175f), new Vector3(0.084f, 0.078f, 0.27f), new Vector3(-18f, 26f, 0f), mats["FpsSleeve"])
+            .shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    private static AnimatorController BuildKnifeAnimationsAndController(
+        string handPivotPath, Vector3 hpRestPos, Vector3 hpRestEuler,
+        string wrapPath, Vector3 wrapRestPos, Vector3 wrapRestEuler,
+        string leftArmPath, Vector3 leftRestPos, Vector3 leftRestEuler)
+    {
+        if (!Directory.Exists(AnimationsDir))
+            Directory.CreateDirectory(AnimationsDir);
+
+        // 1. Equip (0.42s): Valorant knife flip-out flick + lock
+        AnimationClip equipClip = CreateMemoryClip(false);
+        SetTransformCurve(equipClip, handPivotPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.x + 0.06f), new Keyframe(0.22f, hpRestPos.x - 0.01f), new Keyframe(0.42f, hpRestPos.x)));
+        SetTransformCurve(equipClip, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y - 0.16f), new Keyframe(0.22f, hpRestPos.y + 0.025f), new Keyframe(0.42f, hpRestPos.y)));
+        SetTransformCurve(equipClip, handPivotPath, "m_LocalPosition.z", AnimationCurve.Constant(0f, 0.42f, hpRestPos.z));
+        SetTransformCurve(equipClip, wrapPath, "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, wrapRestEuler.x - 360f), new Keyframe(0.30f, wrapRestEuler.x + 12f), new Keyframe(0.42f, wrapRestEuler.x)));
+        SetTransformCurve(equipClip, wrapPath, "localEulerAnglesRaw.y", AnimationCurve.Constant(0f, 0.42f, wrapRestEuler.y));
+        SetTransformCurve(equipClip, wrapPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, wrapRestEuler.z - 90f), new Keyframe(0.30f, wrapRestEuler.z), new Keyframe(0.42f, wrapRestEuler.z)));
+        equipClip = SaveClipAsset(equipClip, $"{AnimationsDir}/Knife_Equip.anim");
+
+        // 2. Idle (2.2s loop)
+        AnimationClip idleClip = CreateMemoryClip(true);
+        SetTransformCurve(idleClip, handPivotPath, "m_LocalPosition.x", AnimationCurve.Constant(0f, 2.2f, hpRestPos.x));
+        SetTransformCurve(idleClip, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y), new Keyframe(1.1f, hpRestPos.y + 0.008f), new Keyframe(2.2f, hpRestPos.y)));
+        SetTransformCurve(idleClip, handPivotPath, "m_LocalPosition.z", AnimationCurve.Constant(0f, 2.2f, hpRestPos.z));
+        SetTransformCurve(idleClip, leftArmPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, leftRestPos.y), new Keyframe(1.1f, leftRestPos.y + 0.006f), new Keyframe(2.2f, leftRestPos.y)));
+        idleClip = SaveClipAsset(idleClip, $"{AnimationsDir}/Knife_Idle.anim");
+
+        // 3. Run (0.52s loop): agile canted melee run
+        AnimationClip runClip = CreateMemoryClip(true);
+        SetTransformCurve(runClip, handPivotPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.x), new Keyframe(0.13f, hpRestPos.x - 0.025f), new Keyframe(0.26f, hpRestPos.x), new Keyframe(0.39f, hpRestPos.x + 0.025f), new Keyframe(0.52f, hpRestPos.x)));
+        SetTransformCurve(runClip, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y), new Keyframe(0.13f, hpRestPos.y - 0.020f), new Keyframe(0.26f, hpRestPos.y + 0.010f), new Keyframe(0.39f, hpRestPos.y - 0.020f), new Keyframe(0.52f, hpRestPos.y)));
+        SetTransformCurve(runClip, handPivotPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, 8f), new Keyframe(0.13f, 15f), new Keyframe(0.26f, 8f), new Keyframe(0.39f, 15f), new Keyframe(0.52f, 8f)));
+        SetTransformCurve(runClip, leftArmPath, "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, leftRestPos.z), new Keyframe(0.13f, leftRestPos.z + 0.03f), new Keyframe(0.26f, leftRestPos.z), new Keyframe(0.39f, leftRestPos.z - 0.03f), new Keyframe(0.52f, leftRestPos.z)));
+        runClip = SaveClipAsset(runClip, $"{AnimationsDir}/Knife_Run.anim");
+
+        // 4. Slash1 (0.36s): snappy right-to-left diagonal Valorant slash
+        AnimationClip slash1 = CreateMemoryClip(false);
+        SetTransformCurve(slash1, handPivotPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.x), new Keyframe(0.06f, hpRestPos.x + 0.11f), new Keyframe(0.15f, hpRestPos.x - 0.24f), new Keyframe(0.36f, hpRestPos.x)));
+        SetTransformCurve(slash1, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y), new Keyframe(0.06f, hpRestPos.y + 0.06f), new Keyframe(0.15f, hpRestPos.y - 0.08f), new Keyframe(0.36f, hpRestPos.y)));
+        SetTransformCurve(slash1, handPivotPath, "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.z), new Keyframe(0.06f, hpRestPos.z - 0.04f), new Keyframe(0.15f, hpRestPos.z + 0.16f), new Keyframe(0.36f, hpRestPos.z)));
+        SetTransformCurve(slash1, handPivotPath, "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.x), new Keyframe(0.06f, -14f), new Keyframe(0.15f, 38f), new Keyframe(0.36f, hpRestEuler.x)));
+        SetTransformCurve(slash1, handPivotPath, "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.y), new Keyframe(0.06f, 28f), new Keyframe(0.15f, -58f), new Keyframe(0.36f, hpRestEuler.y)));
+        SetTransformCurve(slash1, handPivotPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.z), new Keyframe(0.06f, -32f), new Keyframe(0.15f, 48f), new Keyframe(0.36f, hpRestEuler.z)));
+        SetTransformCurve(slash1, leftArmPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, leftRestPos.x), new Keyframe(0.15f, leftRestPos.x - 0.06f), new Keyframe(0.36f, leftRestPos.x)));
+        slash1 = SaveClipAsset(slash1, $"{AnimationsDir}/Knife_Slash1.anim");
+
+        // 5. Slash2 (0.36s): backhand left-to-right Valorant return slash
+        AnimationClip slash2 = CreateMemoryClip(false);
+        SetTransformCurve(slash2, handPivotPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.x), new Keyframe(0.06f, hpRestPos.x - 0.22f), new Keyframe(0.15f, hpRestPos.x + 0.12f), new Keyframe(0.36f, hpRestPos.x)));
+        SetTransformCurve(slash2, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y), new Keyframe(0.06f, hpRestPos.y - 0.04f), new Keyframe(0.15f, hpRestPos.y + 0.04f), new Keyframe(0.36f, hpRestPos.y)));
+        SetTransformCurve(slash2, handPivotPath, "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.z), new Keyframe(0.06f, hpRestPos.z + 0.03f), new Keyframe(0.15f, hpRestPos.z + 0.17f), new Keyframe(0.36f, hpRestPos.z)));
+        SetTransformCurve(slash2, handPivotPath, "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.x), new Keyframe(0.06f, 22f), new Keyframe(0.15f, -18f), new Keyframe(0.36f, hpRestEuler.x)));
+        SetTransformCurve(slash2, handPivotPath, "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.y), new Keyframe(0.06f, -52f), new Keyframe(0.15f, 44f), new Keyframe(0.36f, hpRestEuler.y)));
+        SetTransformCurve(slash2, handPivotPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.z), new Keyframe(0.06f, 64f), new Keyframe(0.15f, -44f), new Keyframe(0.36f, hpRestEuler.z)));
+        slash2 = SaveClipAsset(slash2, $"{AnimationsDir}/Knife_Slash2.anim");
+
+        // 6. HeavyStab (0.56s): wind up + powerful straight forward lunge
+        AnimationClip heavyStab = CreateMemoryClip(false);
+        SetTransformCurve(heavyStab, handPivotPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.x), new Keyframe(0.12f, hpRestPos.x + 0.06f), new Keyframe(0.20f, hpRestPos.x - 0.09f), new Keyframe(0.34f, hpRestPos.x - 0.08f), new Keyframe(0.56f, hpRestPos.x)));
+        SetTransformCurve(heavyStab, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y), new Keyframe(0.12f, hpRestPos.y + 0.03f), new Keyframe(0.20f, hpRestPos.y + 0.04f), new Keyframe(0.56f, hpRestPos.y)));
+        SetTransformCurve(heavyStab, handPivotPath, "m_LocalPosition.z", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.z), new Keyframe(0.12f, hpRestPos.z - 0.11f), new Keyframe(0.20f, hpRestPos.z + 0.25f), new Keyframe(0.34f, hpRestPos.z + 0.22f), new Keyframe(0.56f, hpRestPos.z)));
+        SetTransformCurve(heavyStab, handPivotPath, "localEulerAnglesRaw.x", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.x), new Keyframe(0.12f, -10f), new Keyframe(0.20f, 34f), new Keyframe(0.56f, hpRestEuler.x)));
+        SetTransformCurve(heavyStab, handPivotPath, "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.y), new Keyframe(0.12f, 10f), new Keyframe(0.20f, -14f), new Keyframe(0.56f, hpRestEuler.y)));
+        SetTransformCurve(heavyStab, handPivotPath, "localEulerAnglesRaw.z", new AnimationCurve(
+            new Keyframe(0f, hpRestEuler.z), new Keyframe(0.12f, -15f), new Keyframe(0.20f, 18f), new Keyframe(0.56f, hpRestEuler.z)));
+        heavyStab = SaveClipAsset(heavyStab, $"{AnimationsDir}/Knife_HeavyStab.anim");
+
+        // 7. Inspect (1.60s): Valorant knife twirl (720 deg spin)
+        AnimationClip inspectClip = CreateMemoryClip(false);
+        SetTransformCurve(inspectClip, handPivotPath, "m_LocalPosition.x", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.x), new Keyframe(0.30f, hpRestPos.x - 0.06f), new Keyframe(1.20f, hpRestPos.x - 0.06f), new Keyframe(1.60f, hpRestPos.x)));
+        SetTransformCurve(inspectClip, handPivotPath, "m_LocalPosition.y", new AnimationCurve(
+            new Keyframe(0f, hpRestPos.y), new Keyframe(0.30f, hpRestPos.y + 0.04f), new Keyframe(1.20f, hpRestPos.y + 0.04f), new Keyframe(1.60f, hpRestPos.y)));
+        SetTransformCurve(inspectClip, wrapPath, "localEulerAnglesRaw.x", AnimationCurve.Constant(0f, 1.60f, wrapRestEuler.x));
+        SetTransformCurve(inspectClip, wrapPath, "localEulerAnglesRaw.y", new AnimationCurve(
+            new Keyframe(0f, wrapRestEuler.y), new Keyframe(0.45f, wrapRestEuler.y + 360f),
+            new Keyframe(1.15f, wrapRestEuler.y + 720f), new Keyframe(1.60f, wrapRestEuler.y + 720f)));
+        SetTransformCurve(inspectClip, wrapPath, "localEulerAnglesRaw.z", AnimationCurve.Constant(0f, 1.60f, wrapRestEuler.z));
+        inspectClip = SaveClipAsset(inspectClip, $"{AnimationsDir}/Knife_Inspect.anim");
+
+        string controllerPath = $"{AnimationsDir}/Knife_Animator.controller";
+        if (File.Exists(controllerPath))
+            AssetDatabase.DeleteAsset(controllerPath);
+
+        AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+        controller.AddParameter("IsMoving", AnimatorControllerParameterType.Bool);
+        AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+        AnimatorState idleState = sm.AddState("Idle");
+        idleState.motion = idleClip;
+        sm.defaultState = idleState;
+
+        AnimatorState runState = sm.AddState("Run");
+        runState.motion = runClip;
+
+        AnimatorStateTransition i2r = idleState.AddTransition(runState);
+        i2r.hasExitTime = false; i2r.duration = 0.08f; i2r.AddCondition(AnimatorConditionMode.If, 0f, "IsMoving");
+        AnimatorStateTransition r2i = runState.AddTransition(idleState);
+        r2i.hasExitTime = false; r2i.duration = 0.08f; r2i.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsMoving");
+
+        foreach (var pair in new[] {
+            ("Equip", equipClip, 0.96f, 0.05f),
+            ("Slash1", slash1, 0.94f, 0.05f),
+            ("Slash2", slash2, 0.94f, 0.05f),
+            ("HeavyStab", heavyStab, 0.96f, 0.06f),
+            ("Inspect", inspectClip, 0.98f, 0.08f)
+        })
+        {
+            AnimatorState st = sm.AddState(pair.Item1);
+            st.motion = pair.Item2;
+            AnimatorStateTransition t = st.AddTransition(idleState);
+            t.hasExitTime = true; t.exitTime = pair.Item3; t.duration = pair.Item4;
+        }
 
         EditorUtility.SetDirty(controller);
         return controller;

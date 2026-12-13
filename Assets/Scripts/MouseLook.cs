@@ -13,13 +13,16 @@ public class MouseLook : MonoBehaviour
     public float minPitch = -85f;
     public float maxPitch = 85f;
 
-    [Header("Camera Recoil")]
+    [Header("Camera Recoil & Slide Roll")]
     public float recoilReturnSpeed = 10f;
     public float recoilSnappiness = 18f;
+    public float rollLerpSpeed = 10f;
 
     private float xRotation;
     private Vector2 currentRecoil;
     private Vector2 targetRecoil;
+    private float targetRoll;
+    private float currentRoll;
 
     void OnEnable()
     {
@@ -52,16 +55,25 @@ public class MouseLook : MonoBehaviour
 
         Vector2 mouseDelta = Mouse.current.delta.ReadValue() * mouseSensitivity;
 
-        // Smoothly recover camera recoil
+        // Smoothly recover camera recoil and stance roll
         targetRecoil = Vector2.Lerp(targetRecoil, Vector2.zero, recoilReturnSpeed * Time.deltaTime);
         currentRecoil = Vector2.Lerp(currentRecoil, targetRecoil, recoilSnappiness * Time.deltaTime);
+        currentRoll = Mathf.Lerp(currentRoll, targetRoll, rollLerpSpeed * Time.deltaTime);
 
         xRotation -= mouseDelta.y;
         xRotation = Mathf.Clamp(xRotation, minPitch, maxPitch);
 
         float pitched = Mathf.Clamp(xRotation - currentRecoil.x, minPitch, maxPitch);
-        cameraTransform.localRotation = Quaternion.Euler(pitched, currentRecoil.y, 0f);
+        cameraTransform.localRotation = Quaternion.Euler(pitched, currentRecoil.y, currentRoll);
         playerBody.Rotate(Vector3.up * mouseDelta.x);
+    }
+
+    /// <summary>
+    /// Sets target Z-axis camera roll (used for slide tilt feedback).
+    /// </summary>
+    public void SetCameraRoll(float rollDegrees)
+    {
+        targetRoll = rollDegrees;
     }
 
     /// <summary>
@@ -82,6 +94,8 @@ public class MouseLook : MonoBehaviour
         xRotation = Mathf.Clamp(pitchDegrees, minPitch, maxPitch);
         targetRecoil = Vector2.zero;
         currentRecoil = Vector2.zero;
+        targetRoll = 0f;
+        currentRoll = 0f;
 
         if (playerBody != null)
             playerBody.rotation = Quaternion.Euler(0f, yawDegrees, 0f);

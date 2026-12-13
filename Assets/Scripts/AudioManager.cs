@@ -31,6 +31,23 @@ public class AudioManager : MonoBehaviour
     public AudioClip enemySpawnClip;
     public AudioClip shieldBreakClip;
 
+    [Header("Pistol (Revolver) SFX")]
+    public AudioClip pistolShotClip;
+    public AudioClip[] pistolShotClips;
+    public AudioClip[] pistolTailClips;
+    public AudioClip[] pistolEquipClips;
+    public AudioClip pistolReloadSlideLockClip;
+    public AudioClip pistolReloadMagOutClip;
+    public AudioClip pistolReloadMagDrawClip;
+    public AudioClip pistolReloadMagInClip;
+    public AudioClip pistolReloadChargeClip;
+
+    [Header("Knife & Movement SFX")]
+    public AudioClip knifeEquipClip;
+    public AudioClip[] knifeSlashClips;
+    public AudioClip knifeHeavyClip;
+    public AudioClip slideClip;
+
     [Header("Player & Pickup SFX")]
     public AudioClip playerHurtClip;
     public AudioClip fallDamageClip;
@@ -118,6 +135,26 @@ public class AudioManager : MonoBehaviour
     public void PlayReloadMagIn() => PlayUi(reloadMagInClip, 0.86f);
     public void PlayReloadCharge() => PlayUi(reloadChargeClip != null ? reloadChargeClip : reloadCompleteClip, 0.88f);
     public void PlayWeaponEquip() => PlayUi(weaponEquipClip, 0.72f);
+    public void PlayPistolShot()
+    {
+        AudioClip mainClip = PickRandom(pistolShotClips, pistolShotClip);
+        PlaySfx(mainClip, 0.78f, 0.96f, 1.04f);
+
+        AudioClip tailClip = PickRandom(pistolTailClips, null);
+        if (tailClip != null && sfxSource != null)
+            sfxSource.PlayOneShot(tailClip, 0.34f * GameSettings.SfxVolume);
+    }
+
+    public void PlayPistolEquip() => PlayUi(PickRandom(pistolEquipClips, weaponEquipClip), 0.74f);
+    public void PlayPistolReloadSlideLock() => PlayUi(pistolReloadSlideLockClip, 0.75f);
+    public void PlayPistolReloadMagOut() => PlayUi(pistolReloadMagOutClip, 0.80f);
+    public void PlayPistolReloadMagDraw() => PlayUi(pistolReloadMagDrawClip, 0.80f);
+    public void PlayPistolReloadMagIn() => PlayUi(pistolReloadMagInClip, 0.84f);
+    public void PlayPistolReloadCharge() => PlayUi(pistolReloadChargeClip, 0.86f);
+    public void PlayKnifeEquip() => PlayUi(knifeEquipClip, 0.82f);
+    public void PlayKnifeSlash() => PlaySfx(PickRandom(knifeSlashClips, knifeHeavyClip), 0.85f, 0.94f, 1.07f);
+    public void PlayKnifeHeavy() => PlaySfx(knifeHeavyClip != null ? knifeHeavyClip : PickRandom(knifeSlashClips, null), 0.92f, 0.92f, 1.02f);
+    public void PlaySlide() => PlaySfx(slideClip, 0.65f, 0.95f, 1.05f);
     public void PlayEmptyClick() => PlayUi(emptyClickClip, 0.75f);
     public void PlayBodyHit() => PlaySfx(bodyHitClip, 0.8f, 0.96f, 1.04f);
     public void PlayHeadshot() => PlayUi(headshotClip, 0.95f);

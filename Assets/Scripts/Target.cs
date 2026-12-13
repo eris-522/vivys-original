@@ -292,14 +292,14 @@ public class Target : MonoBehaviour
     }
 
     /// <summary>
-    /// Applies head (1-shot) or body (2-shot) raycast damage to this target.
+    /// Applies head (1-shot) or body (2-shot) raycast or melee damage to this target.
     /// </summary>
-    public void TakeHit(bool isHeadshot, Vector3 hitPoint, Vector3 hitNormal)
+    public void TakeHit(bool isHeadshot, Vector3 hitPoint, Vector3 hitNormal, float damageOverride = -1f, bool breakShieldInstant = false)
     {
         if (isEliminated) return;
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
 
-        int diff = GameSettings.Difficulty;
+        int diff = GameSettings.EffectiveDifficulty;
 
         // Difficulty 1: every hit is an instant 1-shot elimination
         if (diff == 1)
@@ -313,7 +313,8 @@ public class Target : MonoBehaviour
         // Difficulty 3 & 4: absorb hit onto active energy shield first
         if (currentShield > 0f)
         {
-            currentShield = Mathf.Max(0f, currentShield - bodyDamage);
+            float shieldDmg = breakShieldInstant ? currentShield : (damageOverride > 0f ? damageOverride : bodyDamage);
+            currentShield = Mathf.Max(0f, currentShield - shieldDmg);
             TriggerShieldHitFlash();
             wobbleAngle = 10f;
             GameManager.Instance?.RegisterShotHit(false, false);
@@ -335,7 +336,9 @@ public class Target : MonoBehaviour
             return;
         }
 
-        float damage = isHeadshot ? headDamage : bodyDamage;
+        float damage = damageOverride > 0f
+            ? (isHeadshot ? Mathf.Max(headDamage, damageOverride) : damageOverride)
+            : (isHeadshot ? headDamage : bodyDamage);
         currentHealth -= damage;
         bool eliminated = currentHealth <= 0f;
 
@@ -569,11 +572,11 @@ public class Target : MonoBehaviour
     }
 
     /// <summary>
-    /// Applies current GameSettings.Difficulty (return fire, shields, strafing).
+    /// Applies current effective difficulty rules (return fire, shields, strafing).
     /// </summary>
     public void ApplyDifficultyRules(bool resetShield = false)
     {
-        int diff = GameSettings.Difficulty;
+        int diff = GameSettings.EffectiveDifficulty;
         canShootBack = diff >= 2;
         bool wantShield = diff >= 3;
         canMoveEnabled = diff >= 4;

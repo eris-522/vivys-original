@@ -25,6 +25,12 @@ public class PlayerFootstepAudio : MonoBehaviour
     [Tooltip("Seconds between steps while sprinting.")]
     public float sprintStepInterval = 0.33f;
 
+    [Tooltip("Seconds between steps while crouching.")]
+    public float crouchStepInterval = 0.62f;
+
+    [Tooltip("Volume scale applied when crouching so footsteps stay quieter.")]
+    public float crouchVolumeMultiplier = 0.55f;
+
     [Tooltip("Minimum horizontal movement speed required before footstep timers advance.")]
     public float minHorizontalSpeed = 0.6f;
 
@@ -83,7 +89,8 @@ public class PlayerFootstepAudio : MonoBehaviour
         {
             PlayRandomFootstep();
             bool sprinting = playerController != null && playerController.IsSprinting;
-            stepTimer = sprinting ? sprintStepInterval : walkStepInterval;
+            bool crouching = playerController != null && playerController.IsCrouching;
+            stepTimer = crouching ? crouchStepInterval : (sprinting ? sprintStepInterval : walkStepInterval);
         }
     }
 
@@ -103,6 +110,7 @@ public class PlayerFootstepAudio : MonoBehaviour
 
         if (!grounded) return false;
         if (playerController != null && playerController.IsOnLadder) return false;
+        if (playerController != null && playerController.IsSliding) return false;
         if (playerController != null && !playerController.IsMoving) return false;
 
         return horizontalSpeed >= minHorizontalSpeed;
@@ -127,7 +135,8 @@ public class PlayerFootstepAudio : MonoBehaviour
         AudioClip clip = footstepClips[chosenIndex];
         if (clip == null) return;
 
-        float baseVolume = Random.Range(volumeRange.x, volumeRange.y) * GameSettings.SfxVolume;
+        float crouchMult = (playerController != null && playerController.IsCrouching) ? crouchVolumeMultiplier : 1f;
+        float baseVolume = Random.Range(volumeRange.x, volumeRange.y) * crouchMult * GameSettings.SfxVolume;
         footstepSource.pitch = Random.Range(pitchRange.x, pitchRange.y);
         footstepSource.PlayOneShot(clip, baseVolume);
     }
